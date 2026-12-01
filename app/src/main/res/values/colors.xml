@@ -1,0 +1,8 @@
+<resources>
+    <color name="ink">#0F1013</color>
+    <color name="raised">#18191D</color>
+    <color name="text">#ECEBE6</color>
+    <color name="dim">#8F8E96</color>
+    <color name="moon">#C8C2F5</color>
+    <color name="moon_ink">#17142E</color>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Pause</string>
+    <string name="guard_label">Pause app prompts</string>
+    <string name="guard_description">During a night you start, Pause checks which app is opening so it can ask you first before apps you chose. It only reads the app’s name. It never reads what’s on screen or what you type, and nothing leaves your phone.</string>
+    <string name="tile_label">Pause</string>
+    <string name="widget_label">Pause</string>
+    <string name="widget_description">Start a night in one tap</string>
+</resources>

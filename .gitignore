@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+
+# Signing keys never go in the repo
+*.jks
+*.keystore
+*release.properties
+
+# Not part of this project
+*.sqlite3*
+screenshots/tmp*

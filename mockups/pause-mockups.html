@@ -1,0 +1,389 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0f1013; --raised:#18191d; --raised2:#222328; --hair:#2c2d33;
+  --text:#ecebe6; --dim:#8f8e96; --faint:#5d5c64;
+  --moon:#c8c2f5; --moon-ink:#17142e; --moon-soft:#3a3758; --warn:#e5a07e;
+  --app:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* page */
+.sec{margin:0 0 36px}
+.sec-h{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:20px}
+.sec-h b{font-size:15px;font-weight:600}
+.sec-h span{font-size:13px;color:var(--muted-foreground)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px 20px}
+.cap{margin-top:12px;padding:0 4px}
+.cap h3{font-size:14px;font-weight:600;margin-bottom:4px}
+.cap p{font-size:12.5px;line-height:1.5;color:var(--muted-foreground)}
+.cap em{font-style:normal;color:var(--foreground);font-weight:600}
+
+/* device */
+.phone{width:300px;height:620px;margin:0 auto;border-radius:40px;background:#050506;padding:8px;box-shadow:0 0 0 1px #26272c}
+.s{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;background:var(--ink);color:var(--text);font-family:var(--app);font-size:14px;letter-spacing:-.005em;font-variant-numeric:tabular-nums}
+.sb{height:32px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:11.5px;font-weight:600}
+.sb i{width:9px;height:9px;border-radius:50%;background:#000;box-shadow:0 0 0 2px #1b1c20}
+.nav{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:96px;height:4px;border-radius:4px;background:#45464c}
+.pad{padding:6px 20px 0}
+.bar{display:flex;align-items:center;gap:10px;height:44px;color:var(--dim);font-size:13px;font-weight:500}
+.h1{font-size:30px;line-height:1.05;font-weight:600;letter-spacing:-.025em}
+.h2{font-size:22px;line-height:1.15;font-weight:600;letter-spacing:-.02em}
+.dim{color:var(--dim)} .faint{color:var(--faint)}
+.sm{font-size:12px} .xs{font-size:11px}
+.over{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.row{display:flex;align-items:center;gap:12px}
+.list{border-top:1px solid var(--hair)}
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--hair)}
+.li .t{font-size:14.5px;font-weight:500}
+.li .d{font-size:12px;color:var(--dim);margin-top:2px;line-height:1.35}
+.tile{width:34px;height:34px;border-radius:10px;background:var(--raised2);display:grid;place-items:center;font-size:13px;font-weight:600;color:var(--text);flex:none}
+.radio{width:20px;height:20px;border-radius:50%;border:1.75px solid var(--faint);margin-left:auto;flex:none}
+.radio.on{border-color:var(--moon);box-shadow:inset 0 0 0 4px var(--ink);background:var(--moon)}
+.sw{margin-left:auto;width:38px;height:22px;border-radius:11px;background:var(--raised2);border:1.5px solid var(--faint);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:var(--faint)}
+.sw.on{background:var(--moon);border-color:var(--moon)}
+.sw.on::after{left:19px;width:14px;height:14px;top:2.5px;background:var(--moon-ink)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:54px;border-radius:14px;font-weight:600;font-size:15.5px}
+.btn.p{background:var(--moon);color:var(--moon-ink)}
+.btn.o{border:1.5px solid var(--hair);color:var(--text);height:48px;font-size:14px}
+.btn.q{background:var(--raised2);color:var(--text);height:48px;font-size:14px}
+.note{border-left:2px solid var(--moon);padding:2px 0 2px 12px;font-size:14.5px;line-height:1.45;color:var(--text)}
+.bottom{position:absolute;left:20px;right:20px;bottom:26px}
+
+/* signature: pause bars */
+.pz{display:flex;justify-content:center;gap:16px}
+.pz .b{position:relative;width:66px;border-radius:16px;background:var(--raised2);overflow:hidden}
+.pz .b span{position:absolute;left:0;right:0;bottom:0;background:var(--moon)}
+.pz .b.alt span{background:var(--moon-soft)}
+.glyph{display:inline-flex;gap:3px}
+.glyph i{width:4px;height:13px;border-radius:2px;background:currentColor}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M5 19h4l10-10-4-4L5 15z"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="phone" viewBox="0 0 24 24"><path d="M6 4h3l1.5 4-2 1.2a10 10 0 0 0 6.3 6.3l1.2-2 4 1.5v3a1 1 0 0 1-1 1A15 15 0 0 1 5 5a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16h.01"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="wifi" viewBox="0 0 24 24"><path d="M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.5a3 3 0 0 1 4 0"/></symbol>
+  <symbol id="torch" viewBox="0 0 24 24"><path d="M8 3h8v4l-2 3v10h-4V10L8 7z"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></symbol>
+  <symbol id="plane" viewBox="0 0 24 24"><path d="M10 13l-6-2v-2l7-1 3-5h2l-1 5 5 1v2l-5 1 1 5h-2l-3-4z"/></symbol>
+</svg>
+
+<!-- ============ BEFORE ============ -->
+<div class="sec">
+<div class="sec-h"><b>Before the first drink</b><span>Set up once, then one tap each night</span></div>
+<div class="grid">
+
+<!-- Home -->
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>21:42</span><i></i><span>82%</span></div>
+  <div class="pad">
+    <div class="bar"><span class="glyph" style="color:var(--moon)"><i></i><i></i></span><span style="color:var(--text);font-weight:600">Pause</span></div>
+    <div class="h1" style="margin:10px 0 18px;font-size:28px">Tonight, I want to…</div>
+    <div class="list">
+      <div class="li"><div class="t">Slow down</div><span class="radio"></span></div>
+      <div class="li"><div class="t">Listen more</div><span class="radio on"></span></div>
+      <div class="li"><div class="t">Leave it till tomorrow</div><span class="radio"></span></div>
+    </div>
+    <div class="over" style="margin:20px 0 8px">Note to self</div>
+    <div class="note">Let people finish. If I’m getting loud, ask a question.</div>
+    <div class="li" style="margin-top:14px;border-top:1px solid var(--hair)">
+      <div><div class="t">Apps to think twice about</div><div class="d">Instagram, WhatsApp, Phone, Banking</div></div>
+      <svg class="i dim" style="margin-left:auto"><use href="#chev"/></svg>
+    </div>
+  </div>
+  <div class="bottom">
+    <div class="btn p">Start night</div>
+    <div class="sm dim" style="text-align:center;margin-top:12px">Send a test nudge</div>
+  </div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Setup</h3><p>The focus, note and app list stay set from last time, so most nights it’s just <em>Start night</em>. The primary action sits in the thumb zone.</p></div>
+</div>
+
+<!-- App picker -->
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>21:43</span><i></i><span>82%</span></div>
+  <div class="pad">
+    <div class="bar"><svg class="i"><use href="#back"/></svg>Apps</div>
+    <div class="h2" style="margin:6px 0 14px">Ask me before I open…</div>
+    <div class="list">
+      <div class="li"><span class="tile">I</span><div><div class="t">Instagram</div><div class="d">If it’s that DM, give it till morning.</div></div><span class="sw on"></span></div>
+      <div class="li"><span class="tile">W</span><div><div class="t">WhatsApp</div><div class="d">What did you open this for?</div></div><span class="sw on"></span></div>
+      <div class="li"><span class="tile">P</span><div><div class="t">Phone</div><div class="d">Would you make this call at noon?</div></div><span class="sw on"></span></div>
+      <div class="li"><span class="tile">B</span><div><div class="t">Banking</div><div class="d">What did you open this for?</div></div><span class="sw on"></span></div>
+    </div>
+    <div class="over" style="margin:18px 0 4px">Often regretted</div>
+    <div class="list" style="border-top:0">
+      <div class="li"><span class="tile">U</span><div class="t">Uber Eats</div><span class="sw"></span></div>
+      <div class="li"><span class="tile">A</span><div class="t">Amazon</div><span class="sw"></span></div>
+    </div>
+  </div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>App picker</h3><p>Each app has its own line, or uses the default. <em>New:</em> an “Often regretted” group for apps that aren’t social media, like calls, food delivery and shopping. They’re only suggested, never turned on for you.</p></div>
+</div>
+
+<!-- Ready check -->
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>21:40</span><i></i><span>83%</span></div>
+  <div class="pad">
+    <div class="bar"><svg class="i"><use href="#back"/></svg>Ready check</div>
+    <div class="h2" style="margin:6px 0 12px">Can Pause reach you tonight?</div>
+    <div class="list">
+      <div class="li"><svg class="i" style="color:var(--moon)"><use href="#check"/></svg><div><div class="t">Notifications</div><div class="d">Allowed</div></div></div>
+      <div class="li"><svg class="i" style="color:var(--warn)"><use href="#alert"/></svg><div><div class="t">Battery saver</div><div class="d">Samsung may pause Pause in the background</div></div><span class="sm" style="margin-left:auto;color:var(--moon);font-weight:600">Fix</span></div>
+      <div class="li"><svg class="i" style="color:var(--moon)"><use href="#check"/></svg><div><div class="t">App prompts</div><div class="d">Accessibility service on</div></div></div>
+      <div class="li"><svg class="i" style="color:var(--moon)"><use href="#check"/></svg><div><div class="t">Test nudge</div><div class="d">Arrived on the lock screen in 4 seconds</div></div></div>
+    </div>
+    <div style="margin-top:14px;background:var(--raised);border-radius:14px;padding:12px 14px">
+      <div class="sm" style="font-weight:600;margin-bottom:4px">What Pause can see</div>
+      <div class="sm dim" style="line-height:1.5">Which app is open, only during a night. Never the screen or what you type. Nothing leaves your phone.</div>
+    </div>
+  </div>
+  <div class="bottom"><div class="btn p">Done</div></div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Ready check</h3><p><em>Gap:</em> catches the things that quietly break a night: notification permission, phones that kill background apps, and the accessibility service. It also covers Google Play’s disclosure rule. It runs again on Start night if anything has changed.</p></div>
+</div>
+
+<!-- Quick start -->
+<div>
+<div class="phone"><div class="s" style="background:#0b0c0e">
+  <div class="sb"><span>20:55</span><i></i><span>90%</span></div>
+  <div style="margin:4px 12px 0;background:var(--raised);border-radius:28px;padding:14px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="row" style="background:var(--raised2);border-radius:18px;padding:12px;gap:10px"><svg class="i dim"><use href="#wifi"/></svg><div><div class="sm" style="font-weight:600">Internet</div><div class="xs dim">Home</div></div></div>
+      <div class="row" style="background:var(--raised2);border-radius:18px;padding:12px;gap:10px"><svg class="i dim"><use href="#torch"/></svg><div><div class="sm" style="font-weight:600">Torch</div><div class="xs dim">Off</div></div></div>
+      <div class="row" style="grid-column:span 2;background:var(--moon);color:var(--moon-ink);border-radius:18px;padding:14px;gap:12px"><span class="glyph"><i></i><i></i></span><div><div class="sm" style="font-weight:700">Start night</div><div class="xs" style="opacity:.75">Listen more · 4 apps</div></div></div>
+      <div class="row" style="background:var(--raised2);border-radius:18px;padding:12px;gap:10px"><svg class="i dim"><use href="#moon"/></svg><div><div class="sm" style="font-weight:600">Do not disturb</div><div class="xs dim">Off</div></div></div>
+      <div class="row" style="background:var(--raised2);border-radius:18px;padding:12px;gap:10px"><svg class="i dim"><use href="#plane"/></svg><div><div class="sm" style="font-weight:600">Flight</div><div class="xs dim">Off</div></div></div>
+    </div>
+  </div>
+  <div class="xs faint" style="margin:10px 24px 0">Quick Settings tile</div>
+  <div style="margin:22px 12px 0;background:var(--raised);border-radius:24px;padding:16px">
+    <div class="row"><div><div style="font-weight:600;font-size:15px">Going out?</div><div class="sm dim" style="margin-top:2px">Listen more · 4 apps</div></div>
+    <div class="btn p" style="margin-left:auto;height:40px;padding:0 18px;font-size:13.5px;border-radius:12px">Start</div></div>
+  </div>
+  <div class="xs faint" style="margin:10px 24px 0">Home-screen widget</div>
+  <div style="margin:22px 12px 0;background:var(--raised);border-radius:20px;padding:14px">
+    <div class="row xs dim"><span class="glyph" style="color:var(--moon)"><i></i><i></i></span>Pause · Fri 20:30</div>
+    <div class="sm" style="font-weight:600;margin-top:6px">Heading out tonight?</div>
+    <div class="sm" style="color:var(--moon);font-weight:600;margin-top:10px">Start night</div>
+  </div>
+  <div class="xs faint" style="margin:10px 24px 0">Optional heading-out reminder</div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Starting without the app</h3><p><em>New:</em> forgetting to start is the most likely way Pause fails. A Quick Settings tile, a widget and an optional weekly reminder each start the night in one tap with last time’s settings.</p></div>
+</div>
+
+</div></div>
+
+<!-- ============ DURING ============ -->
+<div class="sec">
+<div class="sec-h"><b>During the night</b><span>Every screen offers one obvious action</span></div>
+<div class="grid">
+
+<!-- Active -->
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>23:18</span><i></i><span>61%</span></div>
+  <div class="pad">
+    <div class="bar" style="justify-content:space-between"><span class="row" style="gap:8px;color:var(--moon);font-weight:600"><span class="glyph"><i></i><i></i></span>Night on</span><span class="tabular">ends 01:42</span></div>
+    <div class="h1" style="margin:8px 0 10px">Listen more</div>
+    <div class="note">Let people finish. If I’m getting loud, ask a question.</div>
+    <div class="pz" style="margin:26px 0 10px">
+      <div class="b" style="height:170px"><span style="height:40%"></span></div>
+      <div class="b alt" style="height:170px"><span style="height:60%"></span></div>
+    </div>
+    <div class="pz xs dim" style="text-align:center">
+      <div style="width:66px">1h 36m in</div>
+      <div style="width:66px">next in 12m</div>
+    </div>
+  </div>
+  <div class="bottom">
+    <div class="btn p">I need a reset</div>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <div class="btn q" style="flex:1"><svg class="i"><use href="#home"/></svg>Get home</div>
+      <div class="btn q" style="flex:1"><svg class="i"><use href="#pen"/></svg>Sleep on it</div>
+    </div>
+    <div class="xs faint" style="text-align:center;margin-top:12px">Press and hold to end night</div>
+  </div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Active night</h3><p>The two bars of the pause sign are the clock. The left bar fills over the four-hour night, and the right bar fills toward the next check-in. <em>Gap:</em> ending the night is a press-and-hold, so it can’t happen by accident. <em>New:</em> Get home and Sleep on it.</p></div>
+</div>
+
+<!-- Lock screen -->
+<div>
+<div class="phone"><div class="s" style="background:#0a0b0d">
+  <div class="sb"><span></span><i></i><span>58%</span></div>
+  <div style="text-align:center;margin-top:40px">
+    <div style="font-size:68px;font-weight:500;letter-spacing:-.04em;line-height:1">23:30</div>
+    <div class="sm dim" style="margin-top:8px">Friday 4 December</div>
+  </div>
+  <div style="margin:44px 12px 0;background:var(--raised);border-radius:22px;padding:14px 16px">
+    <div class="row xs dim" style="gap:8px"><span class="glyph" style="color:var(--moon)"><i></i><i></i></span>Pause · now</div>
+    <div style="font-weight:600;margin-top:8px">Quick check-in</div>
+    <div class="sm dim" style="margin-top:3px;line-height:1.45">Let them finish. Then ask a question before you jump in.</div>
+    <div class="row sm" style="gap:18px;margin-top:12px;color:var(--moon);font-weight:600"><span>Snooze 15 min</span><span>I need a reset</span></div>
+  </div>
+  <div style="margin:8px 12px 0;background:var(--raised);border-radius:18px;padding:12px 16px" class="row sm">
+    <span class="glyph dim"><i></i><i></i></span><span class="dim">Night on · ends 01:42</span><span style="margin-left:auto;color:var(--moon);font-weight:600">End</span>
+  </div>
+  <div class="xs faint" style="position:absolute;bottom:30px;left:0;right:0;text-align:center;padding:0 30px;line-height:1.5">Expanded here. When locked, the preview only says “Quick check-in”.</div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Check-in on the lock screen</h3><p>The preview stays private. <em>Gap:</em> a quiet ongoing notification keeps the night visible and helps it survive battery savers. Reset is one tap from the lock screen. Lines rotate so they don’t go stale.</p></div>
+</div>
+
+<!-- App prompt -->
+<div>
+<div class="phone"><div class="s" style="background:#000">
+  <div class="sb"><span>00:12</span><i></i><span>47%</span></div>
+  <div style="position:absolute;inset:32px 0 0;padding:12px 16px;opacity:.28">
+    <div style="font-weight:600;font-size:18px">Instagram</div>
+    <div class="row" style="margin-top:12px;gap:10px"><div style="width:48px;height:48px;border-radius:50%;background:#3a3b42"></div><div style="width:48px;height:48px;border-radius:50%;background:#3a3b42"></div><div style="width:48px;height:48px;border-radius:50%;background:#3a3b42"></div><div style="width:48px;height:48px;border-radius:50%;background:#3a3b42"></div></div>
+    <div style="margin-top:14px;height:280px;border-radius:4px;background:#2a2b31"></div>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:0;background:var(--ink);border-radius:28px 28px 0 0;padding:14px 20px 30px;border-top:1px solid var(--hair)">
+    <div style="width:36px;height:4px;border-radius:2px;background:var(--hair);margin:0 auto 18px"></div>
+    <div class="row xs dim" style="gap:8px"><span class="glyph" style="color:var(--moon)"><i></i><i></i></span>Pause</div>
+    <div class="h2" style="margin:10px 0 8px">What did you open Instagram for?</div>
+    <div style="font-size:14.5px;line-height:1.45;color:var(--dim)">If it’s to send that DM, give it until morning.</div>
+    <div class="btn p" style="margin-top:20px"><svg class="i"><use href="#home"/></svg>Go home</div>
+    <div class="btn o" style="margin-top:8px;position:relative;overflow:hidden">
+      <span style="position:absolute;left:0;top:0;bottom:0;width:42%;background:var(--raised2)"></span>
+      <span style="position:relative">Hold to continue</span>
+    </div>
+    <div class="row sm" style="justify-content:center;gap:6px;margin-top:14px;color:var(--moon);font-weight:600"><svg class="i" style="width:16px;height:16px"><use href="#pen"/></svg>Write it down instead</div>
+  </div>
+</div></div>
+<div class="cap"><h3>App-opening prompt</h3><p><em>Go home</em> is the big default. <em>New:</em> continuing needs a 1.5-second hold (the bar fills as you press), so it can’t be a reflex tap. <em>Write it down instead</em> sends the urge to Sleep on it.</p></div>
+</div>
+
+<!-- Reset -->
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>00:40</span><i></i><span>41%</span></div>
+  <div class="pad">
+    <div class="bar"><svg class="i"><use href="#back"/></svg>Reset</div>
+    <div class="pz" style="margin:22px 0 12px">
+      <div class="b" style="height:120px"><span style="height:70%"></span></div>
+      <div class="b" style="height:120px"><span style="height:70%"></span></div>
+    </div>
+    <div class="sm dim" style="text-align:center">Breathe in while the bars rise</div>
+    <div class="h1" style="margin:30px 0 12px;font-size:28px">Put the glass down.</div>
+    <div style="font-size:15.5px;line-height:1.5;color:var(--dim)">Take a breath. If the conversation’s getting heated, say “I’m going to grab some water” and step away.</div>
+  </div>
+  <div class="bottom">
+    <div class="row" style="gap:8px">
+      <div class="btn q" style="flex:1">Another one</div>
+      <div class="btn p" style="flex:1;height:48px;font-size:14px">I’m good</div>
+    </div>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <div class="btn o" style="flex:1;height:44px;font-size:13px"><svg class="i"><use href="#home"/></svg>Get home</div>
+      <div class="btn o" style="flex:1;height:44px;font-size:13px"><svg class="i"><use href="#phone"/></svg>Call Sam</div>
+    </div>
+  </div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>I need a reset</h3><p>One concrete step in large type. <em>New:</em> the pause bars pace one slow breath, <em>Another one</em> gives a different step, and Get home and one trusted contact are right there.</p></div>
+</div>
+
+<!-- Sleep on it -->
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>00:14</span><i></i><span>46%</span></div>
+  <div class="pad">
+    <div class="bar"><svg class="i"><use href="#back"/></svg>Sleep on it</div>
+    <div class="h2" style="margin:6px 0 4px">Write it here. Decide tomorrow.</div>
+    <div class="sm dim" style="margin-bottom:16px">Back at 10:00. Pause can’t send it.</div>
+    <div class="li" style="border-top:1px solid var(--hair)"><span class="sm dim" style="width:24px">To</span><span class="t">Jordan</span></div>
+    <div style="padding:14px 0;font-size:15.5px;line-height:1.55;min-height:170px">I’ve been meaning to say this for a while and honestly I think you should know that<span style="display:inline-block;width:2px;height:18px;background:var(--moon);vertical-align:-3px;margin-left:1px"></span></div>
+  </div>
+  <div class="bottom">
+    <div class="over" style="margin-bottom:6px">Saved tonight · 1</div>
+    <div class="li" style="border-top:1px solid var(--hair);margin-bottom:14px"><div class="sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">To the group chat: Honestly someone should say…</div><span class="xs dim" style="margin-left:auto">23:51</span></div>
+    <div class="btn p">Save till morning</div>
+  </div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Sleep on it</h3><p><em>New:</em> write the message out instead of sending it. Pause keeps it on the phone and gives it back the next morning. There’s no send button, on purpose.</p></div>
+</div>
+
+</div></div>
+
+<!-- ============ AFTER ============ -->
+<div class="sec" style="margin-bottom:0">
+<div class="sec-h"><b>The next morning</b><span>One notification, only if something was saved</span></div>
+<div class="grid">
+
+<div>
+<div class="phone"><div class="s">
+  <div class="sb"><span>10:02</span><i></i><span>94%</span></div>
+  <div class="pad">
+    <div class="bar"><span class="glyph" style="color:var(--moon)"><i></i><i></i></span><span style="color:var(--text);font-weight:600">Saturday</span></div>
+    <div class="h1" style="margin:8px 0 18px">Morning. You saved one message.</div>
+    <div style="background:var(--raised);border-radius:16px;padding:16px">
+      <div class="xs dim">To Jordan · 00:14</div>
+      <div style="font-size:15px;line-height:1.5;margin-top:6px">I’ve been meaning to say this for a while and honestly I think you should know that…</div>
+      <div class="row" style="gap:8px;margin-top:16px">
+        <div class="btn q" style="flex:1;height:42px;font-size:13.5px">Delete</div>
+        <div class="btn q" style="flex:1;height:42px;font-size:13.5px">Copy</div>
+        <div class="btn q" style="flex:1;height:42px;font-size:13.5px">Keep</div>
+      </div>
+    </div>
+    <div class="over" style="margin:22px 0 4px">Last night</div>
+    <div class="list">
+      <div class="li"><span class="t" style="font-weight:400">App prompts</span><span style="margin-left:auto;font-weight:600">4</span></div>
+      <div class="li"><span class="t" style="font-weight:400">Went home instead</span><span style="margin-left:auto;font-weight:600">3</span></div>
+      <div class="li"><span class="t" style="font-weight:400">Resets</span><span style="margin-left:auto;font-weight:600">2</span></div>
+    </div>
+    <div class="li" style="margin-top:6px;border-bottom:0"><svg class="i dim"><use href="#plus"/></svg><span class="sm dim">One line for next time</span></div>
+  </div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Morning after</h3><p><em>New:</em> the saved message comes first, with Delete, Copy or Keep. Below it are plain counts with no streaks or scores. An optional line becomes the note for your next night.</p></div>
+</div>
+
+<div>
+<div class="phone"><div class="s" style="background:#0a0b0d">
+  <div class="sb"><span></span><i></i><span>94%</span></div>
+  <div style="text-align:center;margin-top:40px">
+    <div style="font-size:68px;font-weight:500;letter-spacing:-.04em;line-height:1">10:00</div>
+    <div class="sm dim" style="margin-top:8px">Saturday 5 December</div>
+  </div>
+  <div style="margin:44px 12px 0;background:var(--raised);border-radius:22px;padding:14px 16px">
+    <div class="row xs dim" style="gap:8px"><span class="glyph" style="color:var(--moon)"><i></i><i></i></span>Pause · now</div>
+    <div style="font-weight:600;margin-top:8px">Morning</div>
+    <div class="sm dim" style="margin-top:3px;line-height:1.45">You saved 1 message last night.</div>
+    <div class="row sm" style="gap:18px;margin-top:12px;color:var(--moon);font-weight:600"><span>Read it</span><span>Delete it</span></div>
+  </div>
+  <div class="xs faint" style="position:absolute;bottom:30px;left:0;right:0;text-align:center;padding:0 30px;line-height:1.5">If nothing was saved, Pause stays quiet.</div>
+  <div class="nav"></div>
+</div></div>
+<div class="cap"><h3>Morning notification</h3><p>The notification never shows the message, even unlocked, so nobody sees it over your shoulder. You can delete it without opening the app.</p></div>
+</div>
+
+</div></div>
+
+</body>
+</html>
