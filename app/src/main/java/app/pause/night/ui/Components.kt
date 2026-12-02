@@ -53,9 +53,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.pause.night.Phrases
 import app.pause.night.R
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -288,7 +293,7 @@ fun Overline(text: String, modifier: Modifier = Modifier) =
 
 /** A note with the accent rule down its left edge, editable in place. */
 @Composable
-fun NoteField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun NoteField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, readOnly: Boolean = false) {
     Box(
         modifier
             .fillMaxWidth()
@@ -299,6 +304,7 @@ fun NoteField(value: String, onChange: (String) -> Unit, placeholder: String, mo
         BasicTextField(
             value = value,
             onValueChange = onChange,
+            readOnly = readOnly,
             textStyle = Type.body,
             cursorBrush = SolidColor(P.moon),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -317,13 +323,14 @@ fun Field(
     singleLine: Boolean = true,
     minHeight: Dp = 52.dp,
     keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    bg: Color = P.raised,
 ) {
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .clip(RoundedCornerShape(14.dp))
-            .background(P.raised)
+            .background(bg)
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
         if (value.isEmpty()) Text(placeholder, style = Type.body.copy(color = P.faint))
@@ -334,7 +341,8 @@ fun Field(
             singleLine = singleLine,
             cursorBrush = SolidColor(P.moon),
             keyboardOptions = keyboard,
-            modifier = Modifier.fillMaxWidth(),
+            // Fill the box so a tap anywhere in a tall field focuses it, not just the first line.
+            modifier = Modifier.fillMaxWidth().heightIn(min = (minHeight - 28.dp).coerceAtLeast(0.dp)),
         )
     }
 }
@@ -349,14 +357,16 @@ fun CenterNote(text: String, modifier: Modifier = Modifier) =
     Text(text, style = Type.small, textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth())
 
 /**
- * The prompt shown over an app. Go home is the large default; continuing needs a hold.
+ * The prompt shown over an app. Go home is the large default. Continuing means typing back
+ * [phrase], or a hold when [phrase] is null (a light prompt).
  */
 @Composable
 fun PromptSheet(
     appLabel: String,
     body: String,
+    phrase: String?,
     onGoHome: () -> Unit,
-    onContinue: () -> Unit,
+    onContinue: (typed: String?) -> Unit,
     onWriteDown: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Color(0xB30A0B0D)).pointerInput(Unit) { detectTapGestures { } }) {
@@ -364,8 +374,10 @@ fun PromptSheet(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .imePadding()
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(P.ink)
+                .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 40.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(P.hair))
@@ -381,8 +393,12 @@ fun PromptSheet(
             Text(body, style = Type.bodyDim)
             Spacer(Modifier.height(24.dp))
             PButton("Go home", onGoHome, Modifier.fillMaxWidth(), icon = R.drawable.ic_home)
-            Spacer(Modifier.height(10.dp))
-            HoldButton("Hold to continue to $appLabel", onContinue, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp))
+            if (phrase == null) {
+                HoldButton("Hold to continue to $appLabel", { onContinue(null) }, Modifier.fillMaxWidth())
+            } else {
+                TypeBack(appLabel, phrase) { onContinue(it) }
+            }
             Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onWriteDown).padding(12.dp),
@@ -394,5 +410,86 @@ fun PromptSheet(
                 Text("Write it down instead", style = Type.button.copy(color = P.moon, fontSize = Type.small.fontSize))
             }
         }
+    }
+}
+
+/**
+ * Type it back: retype the phrase to continue. Matching forgives case, punctuation, extra spaces
+ * and one wrong letter for every 12 characters.
+ */
+@Composable
+fun TypeBack(appLabel: String, phrase: String, onContinue: (String) -> Unit) {
+    var typed by remember(phrase) { mutableStateOf("") }
+    val ok = Phrases.matches(typed, phrase)
+    Text("To continue, type this:", style = Type.small)
+    Spacer(Modifier.height(6.dp))
+    Text("“$phrase”", style = Type.item.copy(color = P.text), modifier = Modifier.semantics { contentDescription = "Phrase: $phrase" })
+    Spacer(Modifier.height(10.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(P.raised)
+            .border(1.5.dp, if (ok) P.moon else P.hair, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        if (typed.isEmpty()) Text("Type it here", style = Type.body.copy(color = P.faint))
+        BasicTextField(
+            value = typed,
+            onValueChange = { typed = it },
+            textStyle = Type.body,
+            cursorBrush = SolidColor(P.moon),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Type the phrase" },
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    PButton("Continue to $appLabel", { onContinue(typed) }, Modifier.fillMaxWidth(), Style.Outline, height = 50.dp, enabled = ok)
+}
+
+/** "Out tonight?" over a watched app inside the evening window. Small, and never blocks the app. */
+@Composable
+fun AskSheet(onStart: () -> Unit, onNotTonight: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, bottom = 56.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(P.raised)
+            .border(1.dp, P.hair, RoundedCornerShape(22.dp))
+            .padding(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PauseGlyph(height = 13.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("Pause", style = Type.small)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Out tonight?", style = Type.h2)
+        Spacer(Modifier.height(4.dp))
+        Text("Start a night with your last focus and apps.", style = Type.small)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PButton("Not tonight", onNotTonight, Modifier.weight(1f), Style.Quiet, height = 48.dp)
+            PButton("Start night", onStart, Modifier.weight(1f), height = 48.dp)
+        }
+    }
+}
+
+/** A chip that toggles, for tags and days. */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(if (selected) P.moon else P.raised)
+            .border(1.dp, if (selected) P.moon else P.hair, RoundedCornerShape(19.dp))
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = Type.small.copy(color = if (selected) P.moonInk else P.text))
     }
 }

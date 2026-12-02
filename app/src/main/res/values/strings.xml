@@ -1,8 +1,9 @@
 <resources>
     <string name="app_name">Pause</string>
     <string name="guard_label">Pause app prompts</string>
-    <string name="guard_description">During a night you start, Pause checks which app is opening so it can ask you first before apps you chose. It only reads the app’s name. It never reads what’s on screen or what you type, and nothing leaves your phone.</string>
+    <string name="guard_description">During a night, and inside the evening window you set, Pause checks which app is opening so it can ask you first before apps you chose. It only reads the app’s name. It never reads what’s on screen or what you type into other apps, and nothing leaves your phone.</string>
     <string name="tile_label">Pause</string>
+    <string name="drink_tile_label">+1 drink</string>
     <string name="widget_label">Pause</string>
-    <string name="widget_description">Start a night in one tap</string>
+    <string name="widget_description">Start a night, or log a drink, in one tap</string>
 </resources>

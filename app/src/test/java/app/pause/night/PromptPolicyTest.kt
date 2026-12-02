@@ -64,7 +64,7 @@ class PromptPolicyTest {
 
     @Test fun linesRotateWithoutRepeats() {
         val pool = Lines.pool(Focus.LISTEN_MORE, "My note")
-        var s = Session(1, 0, 1, Focus.LISTEN_MORE, "My note", 0, 1, pool.indices.shuffled(), 0)
+        var s = Session(1, 0, 1, Focus.LISTEN_MORE, "My note", 0, 1, Lines.tonight(Focus.LISTEN_MORE, emptySet(), "My note", emptyList(), emptySet()), 0)
         val seen = mutableSetOf<String>()
         repeat(pool.size) { seen += Night.nextLine(s); s = s.copy(pos = s.pos + 1) }
         assertEquals(pool.size, seen.size)

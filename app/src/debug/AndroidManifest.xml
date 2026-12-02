@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets adb fire alarms, e.g.
+     adb shell am broadcast -n app.pause.night/.AlarmReceiver -a app.pause.night.NUDGE
+     so nudges, check-ins and the end of a night can be tested without waiting. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="true"
+            tools:replace="android:exported" />
+    </application>
+</manifest>

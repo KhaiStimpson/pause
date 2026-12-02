@@ -37,6 +37,8 @@ import app.pause.night.ui.ActiveScreen
 import app.pause.night.ui.AppsScreen
 import app.pause.night.ui.DisclosureScreen
 import app.pause.night.ui.HomeScreen
+import app.pause.night.ui.LinesScreen
+import app.pause.night.ui.UnplannedScreen
 import app.pause.night.ui.MorningScreen
 import app.pause.night.ui.P
 import app.pause.night.ui.PauseTheme
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_SLEEP = "sleep"
         const val SCREEN_MORNING = "morning"
         const val SCREEN_READY = "ready"
+        const val EXTRA_CHECK_IN = "checkIn"
     }
 
     private val requested = mutableStateOf<String?>(null)
@@ -67,13 +70,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Notifs.createChannels(this)
         Night.restore(this)
+        handleCheckIn(intent)
         requested.value = intent?.getStringExtra(EXTRA_SCREEN)
         setContent { PauseTheme { PauseApp(requested) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleCheckIn(intent)
         requested.value = intent.getStringExtra(EXTRA_SCREEN)
+    }
+}
+
+/** "Need a reset" on a check-in opens the reset screen and goes on the morning timeline. */
+private fun MainActivity.handleCheckIn(intent: Intent?) {
+    if (intent?.getBooleanExtra(MainActivity.EXTRA_CHECK_IN, false) == true) {
+        intent.removeExtra(MainActivity.EXTRA_CHECK_IN)
+        Night.answer(this, Night.ANSWER_RESET)
     }
 }
 
@@ -87,6 +100,8 @@ private sealed interface Screen {
     data object Sleep : Screen
     data object Morning : Screen
     data object Settings : Screen
+    data object Lines : Screen
+    data object Unplanned : Screen
 }
 
 private fun rootScreen(store: Store): Screen {
@@ -155,8 +170,10 @@ private fun PauseApp(requested: MutableState<String?>) {
     }
 
     // The night can start or end from a notification, the tile or the widget.
-    LaunchedEffect(session?.id) {
-        if (session != null && screen == Screen.Home) root(Screen.Active)
+    // Also keyed on the screen: a night started from the tile or +1 drink while a settings screen
+    // was open must still show as on when the user comes back to Home.
+    LaunchedEffect(session?.id, screen) {
+        if (session != null && screen == Screen.Home && Screen.Active !in stack) root(Screen.Active)
         if (session == null && stack.any { it == Screen.Active }) root(rootScreen(store))
     }
 
@@ -174,6 +191,7 @@ private fun PauseApp(requested: MutableState<String?>) {
                 },
                 onTestNudge = { testNudge() },
                 onMorning = { go(Screen.Morning) },
+                onLines = { go(Screen.Lines) },
                 testSent = testSent,
             )
             Screen.Apps -> AppsScreen(version, ::back) { go(Screen.Disclosure) }
@@ -183,6 +201,7 @@ private fun PauseApp(requested: MutableState<String?>) {
                 onBack = ::back,
                 onAllowNotifications = { allowNotifications() },
                 onTurnOnPrompts = { go(Screen.Disclosure) },
+                onPlaces = { go(Screen.Unplanned) },
                 onTestNudge = { testNudge() },
                 onDone = { store.readyChecked = true; if (s.startAfter) startNight() else back() },
             )
@@ -205,7 +224,9 @@ private fun PauseApp(requested: MutableState<String?>) {
             Screen.Reset -> ResetScreen(::back, { goHome() }) { go(Screen.Settings) }
             Screen.Sleep -> SleepScreen(version, ::back)
             Screen.Morning -> MorningScreen(version) { root(Screen.Home) }
-            Screen.Settings -> SettingsScreen(version, ::back) { go(Screen.Ready(false)) }
+            Screen.Settings -> SettingsScreen(version, ::back, { go(Screen.Ready(false)) }, { go(Screen.Unplanned) }, { go(Screen.Lines) })
+            Screen.Lines -> LinesScreen(version, ::back)
+            Screen.Unplanned -> UnplannedScreen(version, ::back) { go(Screen.Disclosure) }
         }
     }
 }

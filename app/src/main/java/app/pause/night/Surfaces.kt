@@ -15,7 +15,32 @@ import android.widget.RemoteViews
 object Surfaces {
     fun refresh(ctx: Context) {
         runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, PauseTile::class.java)) }
+        runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, DrinkTile::class.java)) }
         PauseWidget.update(ctx)
+    }
+}
+
+/** First drink: one tap logs a drink, and starts a night if none is running. Never opens the app. */
+class DrinkTile : TileService() {
+    override fun onStartListening() = update()
+
+    private fun update() {
+        val tile = qsTile ?: return
+        val s = Store(this).session
+        val undo = s != null && System.currentTimeMillis() < s.undoUntil
+        tile.state = if (s != null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = "+1 drink"
+        tile.subtitle = when {
+            undo -> "Logged"
+            s != null -> "Night on"
+            else -> "Starts a night"
+        }
+        tile.updateTile()
+    }
+
+    override fun onClick() {
+        Night.logDrink(this)
+        update()
     }
 }
 
@@ -61,23 +86,29 @@ class PauseWidget : AppWidgetProvider() {
             val s = store.session
             val views = RemoteViews(ctx.packageName, R.layout.widget)
             val open = Notifs.openApp(ctx)
+            // +1 drink and +1 water never open the app. +1 drink with no night running starts one.
+            views.setOnClickPendingIntent(R.id.widget_drink, Notifs.broadcast(ctx, Night.ACTION_DRINK))
+            views.setOnClickPendingIntent(R.id.widget_water, Notifs.broadcast(ctx, Night.ACTION_WATER))
             if (s == null) {
                 val apps = store.rules.size
                 views.setTextViewText(R.id.widget_title, "Going out?")
                 views.setTextViewText(R.id.widget_subtitle,
                     store.focus.label + if (apps > 0) " · $apps app${if (apps == 1) "" else "s"}" else "")
                 views.setTextViewText(R.id.widget_button, "Start")
-                val start = PendingIntent.getBroadcast(
-                    ctx, Night.ACTION_START.hashCode(),
-                    Intent(ctx, AlarmReceiver::class.java).setAction(Night.ACTION_START),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-                views.setOnClickPendingIntent(R.id.widget_button, start)
+                views.setViewVisibility(R.id.widget_water, android.view.View.GONE)
+                views.setOnClickPendingIntent(R.id.widget_button, Notifs.broadcast(ctx, Night.ACTION_START))
             } else {
-                views.setTextViewText(R.id.widget_title, "Night on")
-                views.setTextViewText(R.id.widget_subtitle, "${s.focus.label} · ends ${Notifs.time(s.endsAt)}")
-                views.setTextViewText(R.id.widget_button, "Open")
-                views.setOnClickPendingIntent(R.id.widget_button, open)
+                val undo = System.currentTimeMillis() < s.undoUntil
+                views.setTextViewText(R.id.widget_title, if (undo) "Logged" else "Night on")
+                views.setTextViewText(R.id.widget_subtitle, "ends ${Notifs.time(s.endsAt)}")
+                views.setViewVisibility(R.id.widget_water, android.view.View.VISIBLE)
+                if (undo) {
+                    views.setTextViewText(R.id.widget_button, "Undo")
+                    views.setOnClickPendingIntent(R.id.widget_button, Notifs.broadcast(ctx, Night.ACTION_UNDO))
+                } else {
+                    views.setTextViewText(R.id.widget_button, "Open")
+                    views.setOnClickPendingIntent(R.id.widget_button, open)
+                }
             }
             views.setOnClickPendingIntent(R.id.widget_root, open)
             mgr.updateAppWidget(ids, views)

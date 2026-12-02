@@ -41,14 +41,83 @@ class Store(context: Context) {
             val arr = JSONArray(prefs.getString("rules", "[]"))
             return (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                AppRule(o.getString("pkg"), o.getString("label"), o.optString("line").ifBlank { null })
+                AppRule(
+                    o.getString("pkg"), o.getString("label"), o.optString("line").ifBlank { null },
+                    o.optString("phrase").ifBlank { null }, o.optBoolean("hold"),
+                )
             }
         }
         set(v) = edit {
             val arr = JSONArray()
-            v.forEach { arr.put(JSONObject().put("pkg", it.pkg).put("label", it.label).put("line", it.line ?: "")) }
+            v.forEach {
+                arr.put(JSONObject().put("pkg", it.pkg).put("label", it.label).put("line", it.line ?: "")
+                    .put("phrase", it.phrase ?: "").put("hold", it.hold))
+            }
             putString("rules", arr.toString())
         }
+
+    /** Situational tags from the last night, offered again next time. */
+    var tags: Set<Tag>
+        get() = (prefs.getStringSet("tags", emptySet()) ?: emptySet()).mapNotNull { runCatching { Tag.valueOf(it) }.getOrNull() }.toSet()
+        set(v) = edit { putStringSet("tags", v.map { it.name }.toSet()) }
+
+    var customLines: List<CustomLine>
+        get() {
+            val arr = JSONArray(prefs.getString("customLines", "[]"))
+            return (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                CustomLine(o.getLong("id"), Focus.valueOf(o.getString("focus")), o.getString("text"), o.optBoolean("enabled", true))
+            }
+        }
+        set(v) = edit {
+            val arr = JSONArray()
+            v.forEach { arr.put(JSONObject().put("id", it.id).put("focus", it.focus.name).put("text", it.text).put("enabled", it.enabled)) }
+            putString("customLines", arr.toString())
+        }
+
+    /** Built-in nudge lines the user turned off. */
+    var disabledLines: Set<String>
+        get() = prefs.getStringSet("disabledLines", emptySet())?.toSet() ?: emptySet()
+        set(v) = edit { putStringSet("disabledLines", v) }
+
+    var window: EveningWindow
+        get() {
+            val raw = prefs.getString("window", null) ?: return EveningWindow.DEFAULT
+            val o = JSONObject(raw)
+            val days = o.getJSONArray("days")
+            return EveningWindow(o.getBoolean("enabled"), (0 until days.length()).map { days.getInt(it) }.toSet(), o.getInt("startMin"), o.getInt("endMin"))
+        }
+        set(v) = edit {
+            putString("window", JSONObject().put("enabled", v.enabled).put("days", JSONArray(v.days.sorted()))
+                .put("startMin", v.startMin).put("endMin", v.endMin).toString())
+        }
+
+    /** Start of the evening window in which the user said "Not tonight". */
+    var notTonightWindow: Long
+        get() = prefs.getLong("notTonightWindow", 0)
+        set(v) = edit { putLong("notTonightWindow", v) }
+
+    var places: List<Place>
+        get() {
+            val arr = JSONArray(prefs.getString("places", "[]"))
+            return (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                Place(o.getLong("id"), o.getString("name"), o.getDouble("lat"), o.getDouble("lng"), o.optDouble("radius", 300.0).toFloat())
+            }
+        }
+        set(v) = edit {
+            val arr = JSONArray()
+            v.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("lat", it.lat).put("lng", it.lng).put("radius", it.radiusM.toDouble())) }
+            putString("places", arr.toString())
+        }
+
+    /** Last phrase shown per app, so the next open picks a different one. */
+    var lastPhrases: Map<String, String>
+        get() {
+            val o = JSONObject(prefs.getString("lastPhrases", "{}")!!)
+            return o.keys().asSequence().associateWith { o.getString(it) }
+        }
+        set(v) = edit { putString("lastPhrases", JSONObject(v).toString()) }
 
     var contactName: String
         get() = prefs.getString("contactName", "")!!
@@ -134,25 +203,66 @@ class Store(context: Context) {
                 .put("morningAt", v.morningAt).put("seen", v.seen).toString())
         }
 
+    // --- Night timeline ---------------------------------------------------------
+
+    var events: List<Event>
+        get() {
+            val arr = JSONArray(prefs.getString("events", "[]"))
+            return (0 until arr.length()).mapNotNull {
+                val o = arr.getJSONObject(it)
+                runCatching {
+                    Event(o.getLong("id"), o.getLong("nightId"), o.getLong("at"), EventKind.valueOf(o.getString("kind")), o.optString("app"), o.optString("text"))
+                }.getOrNull()
+            }
+        }
+        set(v) = edit {
+            val arr = JSONArray()
+            v.forEach {
+                arr.put(JSONObject().put("id", it.id).put("nightId", it.nightId).put("at", it.at)
+                    .put("kind", it.kind.name).put("app", it.app).put("text", it.text))
+            }
+            putString("events", arr.toString())
+        }
+
+    fun eventsFor(nightId: Long): List<Event> = events.filter { it.nightId == nightId }.sortedBy { it.at }
+
+    fun addEvent(nightId: Long, kind: EventKind, app: String = "", text: String = "", at: Long = System.currentTimeMillis()): Event {
+        val all = events
+        val id = maxOf(at, (all.maxOfOrNull { it.id } ?: 0) + 1)
+        val e = Event(id, nightId, at, kind, app, text)
+        events = all + e
+        return e
+    }
+
     // --- JSON ----------------------------------------------------------------
 
     private fun sessionJson(s: Session) = JSONObject()
         .put("id", s.id).put("startedAt", s.startedAt).put("endsAt", s.endsAt)
         .put("focus", s.focus.name).put("note", s.note)
         .put("lastNudgeAt", s.lastNudgeAt).put("nextNudgeAt", s.nextNudgeAt)
-        .put("order", JSONArray(s.order)).put("pos", s.pos)
+        .put("lines", JSONArray(s.lines)).put("pos", s.pos)
         .put("prompts", s.prompts).put("wentHome", s.wentHome).put("resets", s.resets)
-        .put("endWarned", s.endWarned)
+        .put("endWarned", s.endWarned).put("sent", s.sent).put("ignoredInRow", s.ignoredInRow)
+        .put("skips", s.skips).put("loose", s.loose).put("undoUntil", s.undoUntil)
+        .put("tags", JSONArray(s.tags.map { it.name }))
 
     private fun parseSession(o: JSONObject): Session {
-        val order = o.getJSONArray("order")
+        val focus = Focus.valueOf(o.getString("focus"))
+        val note = o.getString("note")
+        // Nights started before v1.2 stored indexes into the built-in pool instead of lines.
+        val lines = o.optJSONArray("lines")?.let { arr -> (0 until arr.length()).map { arr.getString(it) } }
+            ?: Lines.builtIn(focus, emptySet(), note).shuffled()
+        val tags = o.optJSONArray("tags")?.let { arr ->
+            (0 until arr.length()).mapNotNull { runCatching { Tag.valueOf(arr.getString(it)) }.getOrNull() }.toSet()
+        } ?: emptySet()
         return Session(
             id = o.getLong("id"), startedAt = o.getLong("startedAt"), endsAt = o.getLong("endsAt"),
-            focus = Focus.valueOf(o.getString("focus")), note = o.getString("note"),
+            focus = focus, note = note,
             lastNudgeAt = o.getLong("lastNudgeAt"), nextNudgeAt = o.getLong("nextNudgeAt"),
-            order = (0 until order.length()).map { order.getInt(it) }, pos = o.getInt("pos"),
+            lines = lines, pos = o.getInt("pos"),
             prompts = o.getInt("prompts"), wentHome = o.getInt("wentHome"), resets = o.getInt("resets"),
-            endWarned = o.optBoolean("endWarned"),
+            endWarned = o.optBoolean("endWarned"), sent = o.optInt("sent"), ignoredInRow = o.optInt("ignoredInRow"),
+            skips = o.optInt("skips"), loose = o.optBoolean("loose"), undoUntil = o.optLong("undoUntil"), tags = tags,
         )
     }
 }

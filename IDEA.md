@@ -70,6 +70,58 @@ The morning screen shows:
 
 Morning data stays on the phone, and old nights are deleted after 30 days.
 
+## After real nights (v1.2)
+
+Pause is a personal tool for now, so these changes come from real nights out rather than store requirements. Three things went wrong in practice. Prompts were too easy to get past, nudges got ignored, and on unplanned nights Pause never got started. Everything below stays on the phone, and there are no social features.
+
+### Prompts that make you think
+
+Hold to continue became muscle memory. A hold proves you meant to tap, but it doesn't make you stop and think.
+
+- **Type it back.** To continue, you retype a short phrase shown on the prompt, like “I’ll still want this in the morning.” **Go home** stays the large default button, and **Write it down instead** stays where it is.
+- **Phrases rotate.** Each app open picks a different phrase from a small pool, so you can't type one from memory. You can set a phrase for each app, for example “Sam can wait till morning” for Messages.
+- **Forgiving matching.** Matching ignores case, punctuation and extra spaces, and allows one wrong letter for every 12 characters. The point is to slow you down, not to test your spelling.
+- **Stricter later in the night.** Phrases get longer after more drinks are logged (see below) and after the second skip in a night. The grace period shrinks from 10 minutes to 5 once you're past your usual pace.
+- **Typed phrases are kept for the morning**, along with the app and the time, so you can see what you got past.
+
+The 1.5-second hold stays available as a setting for apps that only need a light prompt.
+
+### Drink log
+
+- **+1 drink** and **+1 water** actions on the ongoing notification, on the active screen and on the widget. Tapping one takes a second and never opens the app.
+- Tapping **+1 drink** with no night running starts one, using your last focus and apps.
+- During the night the counts aren't shown anywhere, so there's no scoreboard to play against. They appear in the morning timeline.
+- An **Undo** button stays on the notification for 10 seconds after each tap, for double taps.
+
+### Nudges that keep up with you
+
+A fixed nudge every 30 minutes was too often early in the night and not often enough late. People also swiped nudges away, and the lines felt generic.
+
+- **Ramp up.** Proposed starting defaults: the first nudge comes 45 minutes after the start, the gap shrinks by 5 minutes after each nudge, and it never drops below 15 minutes.
+- **Adapt to pace.** More than 2 drinks logged in the last hour brings the next nudge forward to 15 minutes. A logged water pushes the next nudge back by 10 minutes. These numbers are starting guesses to tune after a few nights.
+- **Check-ins with answers.** Some nudges ask a question instead of making a statement: “How’s it going?” with **Good**, **Getting loose** and **Need a reset**. **Getting loose** tightens the pace the same way a fast drink rate does. **Need a reset** opens the reset screen. Answers go on the morning timeline. A nudge that's swiped away without an answer counts as one, and two in a row make the next nudge a check-in.
+- **Your own lines.** Add, edit and turn off lines in each focus's pool. Lines you wrote come up twice as often as built-in ones.
+- **Situational lines.** Optional tags before you start, like **with work people**, **with family** and **date**. Each tag adds a few lines to the pool, such as “Work people: no venting about your manager.”
+
+### Starting on nights you didn't plan
+
+The tile and widget only work if you remember them. On a night you didn't plan, nobody remembers. Pause asks; it never starts a night without your tap, except through **+1 drink**.
+
+- **Evening window.** Choose days and a time window, like Thursday to Saturday from 7pm to 2am. Inside the window, opening a watched app without a night running shows a small prompt: “Out tonight?” with **Start night** and **Not tonight**. **Not tonight** stops the question until the next window. This needs the accessibility service to watch for app opens inside the window as well as during a night, so the disclosure and ready check need rewording to match.
+- **Places.** Save a few places, like the area around your usual pubs or a friend's flat. Arriving at one inside the evening window sends “Out tonight?” with **Start night**. Geofences run on the phone using the platform location APIs, and no location history is kept. This needs background location permission, which the ready check explains and lets you skip.
+- **First drink.** Tapping **+1 drink** on the widget or a Quick Settings tile starts a night if none is running.
+
+### Mornings
+
+- **Night timeline.** A single list in time order showing when the night started, each drink and water, check-in answers, app prompts with the phrase you typed or **went home**, resets and saved messages. Plain times and facts, no scores. This means storing events, not just the counts kept now. Events are deleted with the night after 30 days.
+- **Morning question.** **One line for next time** becomes a question: “Anything you'd do differently?” The answer is still optional, and it still becomes the note for your next night. The timeline sits above it, so you answer after seeing what happened.
+
+### Open questions
+
+- Is typing a phrase too hard late in the night? Test it at the end of a real night before deciding whether hold stays the default for any app.
+- How often should check-ins replace line nudges? Starting guess: every third nudge, plus after two swiped-away nudges in a row.
+- Places need background location. If that permission feels like too much, the evening window together with **+1 drink** may be enough.
+
 ## First Android build
 
 Keep setup and the active session on one main screen, with a separate picker for the app list. Use local notifications and add a **Send a test nudge** button so you can check the reminder sober with the phone locked. App-opening prompts are opt-in and can use an Android Accessibility service to detect app changes and show the prompt. Use the app identity only, with screen-content retrieval disabled. Draw the prompt as an accessibility overlay so Pause doesn’t need the separate “display over other apps” permission. Use `GLOBAL_ACTION_HOME` for **Go home**. [Android AccessibilityService documentation](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
@@ -97,13 +149,26 @@ The first build is in `app/`: setup, app picker with per-app lines, ready check 
 
 Build with `gradlew assembleRelease`. Unit tests for the prompt rules are in `app/src/test`.
 
+### Status (2 December 2026): v1.2
+
+v1.2 is built: type-back prompts with rotating, per-app and longer-later phrases (light prompts keep the hold), forgiving matching, the drink log on the ongoing notification, active screen, widget and a **+1 drink** Quick Settings tile, ramping and pace-adapting nudges, check-ins with answers, custom and situational lines, the evening window, places, the night timeline and the morning question. The pure rules are in `Rules.kt` with tests in `RulesTest.kt`. Screenshots are in `screenshots/v1.2`.
+
+Decisions made while building, to revisit after real nights:
+
+- The ongoing notification has room for three actions: **+1 drink**, **+1 water** and **I need a reset**. For 10 seconds after a tap, **Undo** takes the reset slot. **End night** moved off the ongoing notification; it stays on the active screen (hold) and on the 15-minute warning.
+- "Past your usual pace" means more drinks so far than your average drinks per hour on earlier nights allows (1.5 an hour with no history). Phrases step up at 4 and 7 drinks, after the second skip, or after a **Getting loose** answer.
+- An app's own phrase is used as-is early on, and gets a longer tail ("Sam can wait till morning. Not tonight") later.
+- Places use the platform `LocationManager` proximity alerts (300 m), not Play Services. "Save where I am now" is the only way to add one.
+- Debug builds export `AlarmReceiver` so nudges can be fired from adb (`adb shell am broadcast -n app.pause.night/.AlarmReceiver -a app.pause.night.NUDGE`). Release builds don't.
+
 ### Scope
 
 | Build | What’s in it |
 |---|---|
 | **v1** | Setup, app picker, active screen, nudges with rotating lines, app prompts with hold to continue, reset, hold to end night, ongoing notification, ready check, test nudge, reboot restore |
 | **v1.1** | Sleep on it, morning screen, Quick Settings tile, widget, Get home and trusted contact |
-| **Later** | Heading-out reminder, custom nudge lines, Add an hour, app suggestions in the picker |
+| **v1.2** | Type-back prompts, drink log, nudges that ramp and adapt, check-in answers, custom nudge lines, unplanned-night starts, night timeline, morning question. See [After real nights](#after-real-nights-v12) |
+| **Later** | Heading-out reminder, Add an hour on the active screen, app suggestions in the picker |
 
 ### Check these flows on your phone before a night out
 

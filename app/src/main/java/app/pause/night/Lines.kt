@@ -39,14 +39,49 @@ object Lines {
         "Agreeing to something big? Say “let’s talk tomorrow.”",
     )
 
-    fun pool(focus: Focus, note: String): List<String> {
-        val base = when (focus) {
-            Focus.SLOW_DOWN -> slowDown
-            Focus.LISTEN_MORE -> listenMore
-            Focus.TOMORROW -> tomorrow
-        }
-        return if (note.isBlank()) base else base + note.trim()
+    /** Built-in lines for a focus, before the user turns any off. */
+    fun base(focus: Focus): List<String> = when (focus) {
+        Focus.SLOW_DOWN -> slowDown
+        Focus.LISTEN_MORE -> listenMore
+        Focus.TOMORROW -> tomorrow
     }
+
+    /** Lines each situational tag adds to the pool. */
+    fun forTag(tag: Tag): List<String> = when (tag) {
+        Tag.WORK -> listOf(
+            "Work people: no venting about your manager.",
+            "Work people: if it’s about pay, plans or gossip, it can wait till Monday.",
+            "Work people: you don’t have to match the loudest person at the table.",
+        )
+        Tag.FAMILY -> listOf(
+            "Family: let the old argument stay old tonight.",
+            "Family: ask someone about their year, then just listen.",
+            "Family: if it’s getting tense, offer to help in the kitchen.",
+        )
+        Tag.DATE -> listOf(
+            "Date: ask a question, then really listen to the answer.",
+            "Date: match their pace, not the bar’s.",
+            "Date: no texting your friends about it until you’re home.",
+        )
+    }
+
+    /** Built-in lines for tonight: the focus pool, your tags and your note. */
+    fun builtIn(focus: Focus, tags: Set<Tag>, note: String, disabled: Set<String> = emptySet()): List<String> {
+        val lines = base(focus).filter { it !in disabled } + tags.flatMap { forTag(it) }
+        return if (note.isBlank()) lines else lines + note.trim()
+    }
+
+    /** Tonight's shuffled nudge lines. Lines you wrote come up twice as often. */
+    fun tonight(focus: Focus, tags: Set<Tag>, note: String, custom: List<CustomLine>, disabled: Set<String>): List<String> {
+        val own = custom.filter { it.focus == focus && it.enabled && it.text.isNotBlank() }.map { it.text.trim() }
+        val built = builtIn(focus, tags, note, disabled).ifEmpty { if (own.isEmpty()) base(focus) else emptyList() }
+        return Pace.order(built, own)
+    }
+
+    /** The plain pool for a focus and note, used by the test nudge. */
+    fun pool(focus: Focus, note: String): List<String> = builtIn(focus, emptySet(), note)
+
+    const val CHECK_IN = "How’s it going?"
 
     /** Default prompt body when an app has no line of its own. */
     fun defaultPromptBody(focus: Focus): String = when (focus) {

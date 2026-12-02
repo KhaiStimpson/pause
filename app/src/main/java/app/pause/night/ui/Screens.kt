@@ -59,7 +59,14 @@ import androidx.compose.ui.unit.dp
 import app.pause.night.AppRule
 import app.pause.night.Draft
 import app.pause.night.Focus
+import app.pause.night.Geo
 import app.pause.night.GuardService
+import app.pause.night.Tag
+import app.pause.night.Timeline
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import app.pause.night.Lines
 import app.pause.night.Night
 import app.pause.night.Notifs
@@ -131,6 +138,9 @@ data class Readiness(
     val wantsPrompts: Boolean,
     val testAt: Long,
     val exact: Boolean,
+    val hasPlaces: Boolean,
+    val backgroundLocation: Boolean,
+    val window: Boolean,
 ) {
     val ok get() = notifications && (!wantsPrompts || prompts)
 }
@@ -146,6 +156,9 @@ fun readiness(ctx: Context): Readiness {
         wantsPrompts = store.rules.isNotEmpty(),
         testAt = store.testNudgeAt,
         exact = Night.exactAllowed(ctx),
+        hasPlaces = store.places.isNotEmpty(),
+        backgroundLocation = Geo.hasBackground(ctx),
+        window = store.window.enabled,
     )
 }
 
@@ -196,6 +209,7 @@ fun rememberNow(periodMs: Long = 1000): Long {
 // Home / setup
 // ---------------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     version: Int,
@@ -204,14 +218,17 @@ fun HomeScreen(
     onStart: () -> Unit,
     onTestNudge: () -> Unit,
     onMorning: () -> Unit,
+    onLines: () -> Unit,
     testSent: Boolean,
 ) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     var focus by remember(version) { mutableStateOf(store.focus) }
     var note by remember { mutableStateOf(store.note) }
+    var tags by remember(version) { mutableStateOf(store.tags) }
     val rules = remember(version) { store.rules }
     val pending = remember(version) { store.pendingDrafts.size }
+    val own = remember(version) { store.customLines.count { it.focus == focus && it.enabled } }
 
     Page(
         top = {
@@ -246,8 +263,25 @@ fun HomeScreen(
         Overline("Note to self")
         Spacer(Modifier.height(10.dp))
         NoteField(note, { note = it; store.note = it }, "Something you want to remember tonight")
+        Spacer(Modifier.height(24.dp))
+        Overline("Tonight I’m out… (optional)")
+        Spacer(Modifier.height(10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tag.entries.forEach { t ->
+                Chip(t.label, t in tags) {
+                    tags = if (t in tags) tags - t else tags + t
+                    store.tags = tags
+                }
+            }
+        }
         Spacer(Modifier.height(18.dp))
         Divider()
+        ListRow(
+            title = "Nudge lines",
+            subtitle = if (own == 0) "Built-in lines for ${focus.label.lowercase()}" else "$own of yours, plus built-in lines",
+            onClick = onLines,
+            trailing = { Icon(painterResource(R.drawable.ic_chev), null, tint = P.dim, modifier = Modifier.size(20.dp)) },
+        )
         ListRow(
             title = "Apps to think twice about",
             subtitle = if (rules.isEmpty()) "None yet" else rules.joinToString(", ") { it.label },
@@ -312,7 +346,11 @@ fun AppsScreen(version: Int, onBack: () -> Unit, onTurnOnPrompts: () -> Unit) {
         rules.forEach { r ->
             ListRow(
                 title = r.label,
-                subtitle = r.line ?: Lines.DEFAULT_LINE,
+                subtitle = (r.line ?: Lines.DEFAULT_LINE) + when {
+                    r.hold -> " · Light prompt"
+                    r.phrase != null -> " · Type “${r.phrase}”"
+                    else -> ""
+                },
                 onClick = { editing = r },
                 leading = { AppTile(r.label, icons[r.pkg]) },
                 trailing = { PSwitch(true) { toggle(AppInfo(r.pkg, r.label), false) } },
@@ -342,28 +380,46 @@ fun AppsScreen(version: Int, onBack: () -> Unit, onTurnOnPrompts: () -> Unit) {
 
     editing?.let { rule ->
         var text by remember(rule) { mutableStateOf(rule.line ?: "") }
+        var phrase by remember(rule) { mutableStateOf(rule.phrase ?: "") }
+        var hold by remember(rule) { mutableStateOf(rule.hold) }
         AlertDialog(
             onDismissRequest = { editing = null },
             containerColor = P.raised,
-            title = { Text("What should Pause say before ${rule.label}?", style = Type.item) },
+            title = { Text("Before ${rule.label}", style = Type.item) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("Shown under “What did you open ${rule.label} for?”", style = Type.small)
-                    Spacer(Modifier.height(12.dp))
-                    Field(text, { text = it }, "If it’s that DM, give it till morning.", singleLine = false)
+                    Spacer(Modifier.height(8.dp))
+                    Field(text, { text = it }, "If it’s that DM, give it till morning.", singleLine = false, bg = P.raised2)
+                    Spacer(Modifier.height(16.dp))
+                    Text("Phrase to type back (optional)", style = Type.small)
+                    Spacer(Modifier.height(8.dp))
+                    Field(phrase, { phrase = it }, "Sam can wait till morning", bg = P.raised2)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Empty uses a different phrase each time. Later in the night, phrases get longer.", style = Type.small.copy(color = P.faint))
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.clickable { hold = !hold }, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Light prompt", style = Type.item)
+                            Text("Hold for 1.5 seconds instead of typing", style = Type.small)
+                        }
+                        PSwitch(hold) { hold = it }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    store.rules = store.rules.map { if (it.pkg == rule.pkg) it.copy(line = text.trim().ifBlank { null }) else it }
+                    store.rules = store.rules.map {
+                        if (it.pkg == rule.pkg) it.copy(line = text.trim().ifBlank { null }, phrase = phrase.trim().ifBlank { null }, hold = hold) else it
+                    }
                     editing = null
                 }) { Text("Save", style = Type.button.copy(color = P.moon)) }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    store.rules = store.rules.map { if (it.pkg == rule.pkg) it.copy(line = null) else it }
+                    store.rules = store.rules.map { if (it.pkg == rule.pkg) it.copy(line = null, phrase = null, hold = false) else it }
                     editing = null
-                }) { Text("Use default", style = Type.button.copy(color = P.dim)) }
+                }) { Text("Use defaults", style = Type.button.copy(color = P.dim)) }
             },
         )
     }
@@ -380,6 +436,7 @@ fun ReadyScreen(
     onBack: () -> Unit,
     onAllowNotifications: () -> Unit,
     onTurnOnPrompts: () -> Unit,
+    onPlaces: () -> Unit,
     onTestNudge: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -428,12 +485,22 @@ fun ReadyScreen(
         CheckRow(r.testAt > 0, "Test nudge",
             if (r.testAt > 0) "Sent at ${Notifs.time(r.testAt)}. Check it showed on the lock screen." else "Send one and lock your phone to see it",
             if (r.testAt > 0) "Again" else "Send", onTestNudge, neutral = r.testAt == 0L)
+        if (r.hasPlaces) {
+            CheckRow(r.backgroundLocation, "Places",
+                if (r.backgroundLocation) "Pause can notice when you arrive at a saved place"
+                else "Optional. Needs location “Allow all the time”. Skip it and use the evening window and +1 drink.",
+                if (r.backgroundLocation) null else "Allow", onPlaces, neutral = true)
+        }
         Spacer(Modifier.height(18.dp))
         Card {
             Column {
                 Text("What Pause can see", style = Type.item)
                 Spacer(Modifier.height(4.dp))
-                Text("Which app is open, only during a night. Never what’s on the screen or what you type. Nothing leaves your phone.", style = Type.small)
+                Text(
+                    if (r.window) "Which app is open, only during a night or inside your evening window. Never what’s on the screen or what you type in other apps. Nothing leaves your phone."
+                    else "Which app is open, only during a night. Never what’s on the screen or what you type in other apps. Nothing leaves your phone.",
+                    style = Type.small,
+                )
             }
         }
     }
@@ -479,7 +546,7 @@ fun DisclosureScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
         Text("Let Pause ask before your apps open", style = Type.h2)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Pause uses Android’s accessibility service to notice when an app you chose opens during a night. That’s how it can show the prompt before you use it.",
+            "Pause uses Android’s accessibility service to notice when an app you chose opens during a night. That’s how it can show the prompt before you use it. If you set an evening window, it also notices inside that window, so it can ask “Out tonight?” on nights you didn’t plan.",
             style = Type.bodyDim,
         )
         Spacer(Modifier.height(18.dp))
@@ -488,12 +555,13 @@ fun DisclosureScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 Text("What Pause can see", style = Type.item)
                 Spacer(Modifier.height(6.dp))
                 Bullet("The name of the app that’s open")
-                Bullet("Only while a night is on")
+                Bullet("Only while a night is on, or inside your evening window")
+                Bullet("The phrase you type into Pause’s prompt, kept on the phone for the morning")
                 Spacer(Modifier.height(10.dp))
                 Text("What Pause never sees", style = Type.item)
                 Spacer(Modifier.height(6.dp))
                 Bullet("What’s on your screen")
-                Bullet("What you type, including passwords")
+                Bullet("What you type in other apps, including passwords")
                 Bullet("Nothing is sent anywhere. Pause has no internet access.")
             }
         }
@@ -558,7 +626,7 @@ fun ActiveScreen(
         Text(session.focus.label, style = Type.h1)
         if (session.note.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            NoteField(session.note, {}, "")
+            NoteField(session.note, {}, "", readOnly = true)
         }
         if (promptsOff) {
             Spacer(Modifier.height(14.dp))
@@ -568,7 +636,22 @@ fun ActiveScreen(
                 Text("App prompts are off. Tap to fix.", style = Type.small.copy(color = P.warn))
             }
         }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(22.dp))
+        // Counts are never shown during the night: no scoreboard to play against.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PButton("+1 drink", { Night.logDrink(ctx) }, Modifier.weight(1f), Style.Outline, height = 48.dp)
+            PButton("+1 water", { Night.logWater(ctx) }, Modifier.weight(1f), Style.Outline, height = 48.dp)
+        }
+        val undo = now < session.undoUntil
+        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (undo) {
+                Text("Logged.", style = Type.small.copy(color = P.moon))
+                Spacer(Modifier.weight(1f))
+                Text("Undo", style = Type.button.copy(color = P.moon, fontSize = Type.small.fontSize),
+                    modifier = Modifier.clickable { Night.undo(ctx) }.padding(horizontal = 8.dp, vertical = 6.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             PauseBars(nightFill, nudgeFill, 190.dp)
             Spacer(Modifier.height(10.dp))
@@ -590,7 +673,7 @@ fun ResetScreen(onBack: () -> Unit, onGetHome: () -> Unit, onAddContact: () -> U
     val store = remember { Store(ctx) }
     var index by remember { mutableIntStateOf(Lines.resets.indices.random()) }
     val step = Lines.resets[index]
-    LaunchedEffect(Unit) { Night.record(ctx, reset = true) }
+    LaunchedEffect(Unit) { Night.recordReset(ctx) }
 
     // One slow breath: in for 4 seconds, out for 6.
     // Clock-driven so the pace holds even with system animations turned off.
@@ -678,6 +761,7 @@ fun SleepScreen(version: Int, onBack: () -> Unit) {
             }
             PButton("Save till morning", {
                 store.drafts = store.drafts + Draft(System.currentTimeMillis(), to.trim(), text.trim(), System.currentTimeMillis(), session?.id ?: 0L)
+                Night.recordSaved(ctx, to.trim())
                 to = ""; text = ""; saved = true
             }, Modifier.fillMaxWidth(), enabled = text.isNotBlank())
         },
@@ -752,26 +836,36 @@ fun MorningScreen(version: Int, onDone: () -> Unit) {
             Spacer(Modifier.height(10.dp))
         }
         if (summary != null) {
+            val events = remember(version) { store.eventsFor(summary.nightId) }
             Spacer(Modifier.height(14.dp))
             Overline("Last night")
-            Spacer(Modifier.height(4.dp))
-            Divider()
-            CountRow("App prompts", summary.prompts)
-            CountRow("Went home instead", summary.wentHome)
-            CountRow("Resets", summary.resets)
+            Spacer(Modifier.height(6.dp))
+            if (events.isEmpty()) {
+                // Nights from before the timeline existed only have counts.
+                Text(Timeline.counts(emptyList(), summary.prompts, summary.wentHome, summary.resets), style = Type.small)
+            } else {
+                Text(Timeline.counts(events), style = Type.small)
+                Spacer(Modifier.height(10.dp))
+                Divider()
+                events.forEach { e -> TimelineRow(e) }
+            }
         }
-        Spacer(Modifier.height(22.dp))
-        Overline("One line for next time")
-        Spacer(Modifier.height(10.dp))
-        NoteField(line, { line = it }, "How did “${summary?.focus?.label ?: store.focus.label}” go?")
+        Spacer(Modifier.height(26.dp))
+        Text(Timeline.QUESTION, style = Type.h2)
+        Spacer(Modifier.height(12.dp))
+        NoteField(line, { line = it }, "Optional. One line is plenty.")
         Spacer(Modifier.height(6.dp))
         Text("Becomes your note for the next night.", style = Type.small.copy(color = P.faint))
     }
 }
 
 @Composable
-private fun CountRow(label: String, n: Int) {
-    ListRow(label, titleStyle = Type.body, trailing = { Text(n.toString(), style = Type.item) })
+private fun TimelineRow(e: app.pause.night.Event) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.Top) {
+        Text(Notifs.time(e.at), style = Type.small, modifier = Modifier.width(78.dp))
+        Text(Timeline.describe(e), style = Type.small.copy(color = P.text), modifier = Modifier.weight(1f))
+    }
+    Divider()
 }
 
 // ---------------------------------------------------------------------------
@@ -779,7 +873,7 @@ private fun CountRow(label: String, n: Int) {
 // ---------------------------------------------------------------------------
 
 @Composable
-fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit) {
+fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit, onUnplanned: () -> Unit, onLines: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     var name by remember { mutableStateOf(store.contactName) }
@@ -813,11 +907,22 @@ fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit) {
         Field(phone, { phone = it; store.contactPhone = it }, "Phone number", keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone))
         Spacer(Modifier.height(28.dp))
         Divider()
+        val window = remember(version) { store.window }
+        val places = remember(version) { store.places.size }
+        ListRow("Nights you didn’t plan",
+            buildList {
+                add(if (window.enabled) "Evening window ${windowLabel(window)}" else "Evening window off")
+                if (places > 0) add(if (places == 1) "1 place" else "$places places")
+            }.joinToString(" · "),
+            onClick = onUnplanned,
+            trailing = { Icon(painterResource(R.drawable.ic_chev), null, tint = P.dim, modifier = Modifier.size(20.dp)) })
+        ListRow("Nudge lines", "Add, edit and turn off lines for each focus", onClick = onLines,
+            trailing = { Icon(painterResource(R.drawable.ic_chev), null, tint = P.dim, modifier = Modifier.size(20.dp)) })
         ListRow("Ready check", "Notifications, battery and app prompts", onClick = onReady,
             trailing = { Icon(painterResource(R.drawable.ic_chev), null, tint = P.dim, modifier = Modifier.size(20.dp)) })
         Spacer(Modifier.height(16.dp))
         Text(
-            "Check-ins come about every 30 minutes. A night lasts 4 hours unless you add time. After you continue to an app, it opens freely for 10 minutes. Everything stays on this phone.",
+            "The first check-in comes 45 minutes in, then 5 minutes sooner each time, never closer than 15. More than 2 drinks in an hour brings the next one forward; a water pushes it back 10 minutes. A night lasts 4 hours unless you add time. After you get past a prompt, the app opens freely for 10 minutes, or 5 once you’re past your usual pace. Everything stays on this phone.",
             style = Type.small.copy(color = P.faint),
         )
     }
