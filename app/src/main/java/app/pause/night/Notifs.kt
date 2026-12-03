@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
 import java.text.DateFormat
 import java.util.Date
 
@@ -17,7 +19,10 @@ object Notifs {
     const val ID_ASK = 5
 
     private const val CH_NUDGES = "nudges"
-    private const val CH_NIGHT = "night"
+    // "night" was the old low-importance channel. Importance can't be raised on an existing
+    // channel, so the Live Update uses a new one and the old one is deleted.
+    private const val CH_NIGHT_OLD = "night"
+    private const val CH_NIGHT = "night_live"
     private const val CH_MORNING = "morning"
     private const val CH_ASK = "ask"
 
@@ -30,9 +35,14 @@ object Notifs {
                 description = "Reminders about your focus during a night"
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
-            NotificationChannel(CH_NIGHT, "Night on", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows while a night is on, with +1 drink and +1 water"
+            // Default importance, silent: low importance gets folded into the silent section at the
+            // bottom of the lock screen, and can't be promoted to a Live Update.
+            NotificationChannel(CH_NIGHT, "Night on", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Your focus on the lock screen while a night is on, with +1 drink and +1 water"
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
             NotificationChannel(CH_MORNING, "Morning", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Messages you saved to sleep on"
@@ -42,7 +52,16 @@ object Notifs {
                 description = "Asks whether to start a night when you arrive at a saved place"
             },
         ))
+        nm.deleteNotificationChannel(CH_NIGHT_OLD)
     }
+
+    // Android 16 Live Updates. The constants arrived in API 36.1, after the SDK this builds
+    // against, so they're spelled out. Older versions ignore the extra.
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+
+    /** True when the system will pin the night as a Live Update, or the phone predates them. */
+    fun liveUpdatesAllowed(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 36 || ctx.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
 
     fun time(at: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
 
@@ -115,9 +134,11 @@ object Notifs {
     }
 
     /**
-     * Quiet notification that stays up while a night is on. +1 drink and +1 water never open the
-     * app, and the counts are never shown during the night. Undo takes the reset action's place
-     * for 10 seconds after a tap.
+     * Stays up while a night is on. On Android 16 it's a Live Update: pinned to the top of the lock
+     * screen, shown on the always-on display and as a chip in the status bar. The focus is the
+     * title so it's the first thing on the lock screen. +1 drink and +1 water never open the app,
+     * and the counts are never shown during the night. Undo takes the reset action's place for
+     * 10 seconds after a tap.
      */
     fun ongoing(ctx: Context, s: Session) {
         val store = Store(ctx)
@@ -127,24 +148,28 @@ object Notifs {
         val text = when {
             lastLogged != null -> (if (lastLogged.kind == EventKind.WATER) "Water" else "Drink") + " logged. Undo if that was a double tap."
             promptsOff -> "App prompts are off. Tap to turn them on."
-            else -> s.focus.label
+            else -> s.note.ifBlank { Lines.base(s.focus).first() }
         }
-        val n = builder(ctx, CH_NIGHT)
-            .setContentTitle("Night on · ends ${time(s.endsAt)}")
+        val b = builder(ctx, CH_NIGHT)
+            .setContentTitle(s.focus.label)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setSubText("Night on · ends ${time(s.endsAt)}")
+            .setCategory(Notification.CATEGORY_STATUS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(openApp(ctx, if (promptsOff) MainActivity.SCREEN_READY else null))
+            .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
             .addAction(action("+1 drink", broadcast(ctx, Night.ACTION_DRINK)))
             .addAction(action("+1 water", broadcast(ctx, Night.ACTION_WATER)))
             .addAction(
                 if (undo) action("Undo", broadcast(ctx, Night.ACTION_UNDO))
                 else action("I need a reset", openApp(ctx, MainActivity.SCREEN_RESET))
             )
-            .build()
-        post(ctx, ID_ONGOING, n)
+        if (Build.VERSION.SDK_INT >= 36) b.setShortCriticalText(s.focus.chip)
+        post(ctx, ID_ONGOING, b.build())
     }
 
     fun endWarning(ctx: Context, s: Session) {

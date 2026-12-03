@@ -477,6 +477,65 @@ fun AskSheet(onStart: () -> Unit, onNotTonight: () -> Unit) {
     }
 }
 
+/**
+ * Strict mode: your focus, full screen, when you unlock the phone during a night. Got it only
+ * works after [holdMillis], so it gets read rather than swiped past.
+ */
+@Composable
+fun UnlockCard(focus: String, note: String, holdMillis: Long, onDone: () -> Unit, onReset: () -> Unit) {
+    var ready by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { delay(holdMillis); ready = true }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(P.ink)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(start = 28.dp, end = 28.dp, top = 72.dp, bottom = 48.dp),
+    ) {
+        Spacer(Modifier.weight(1f))
+        PauseGlyph(height = 22.dp)
+        Spacer(Modifier.height(18.dp))
+        Text("TONIGHT", style = Type.label.copy(color = P.moon))
+        Spacer(Modifier.height(10.dp))
+        Text(focus, style = Type.h1.copy(fontSize = Type.h1.fontSize * 1.35f, lineHeight = Type.h1.lineHeight * 1.35f))
+        if (note.isNotBlank()) {
+            Spacer(Modifier.height(16.dp))
+            Text(note, style = Type.body.copy(fontSize = Type.body.fontSize * 1.2f, lineHeight = Type.body.lineHeight * 1.2f, color = P.text.copy(alpha = 0.85f)))
+        }
+        Spacer(Modifier.weight(1.4f))
+        PButton("Got it", onDone, Modifier.fillMaxWidth(), enabled = ready)
+        Spacer(Modifier.height(10.dp))
+        PButton("I need a reset", onReset, Modifier.fillMaxWidth(), Style.Quiet)
+    }
+}
+
+/** Your focus over the top of the home screen during a night. Never takes a tap. */
+@Composable
+fun HomeBanner(focus: String, note: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(P.ink)
+            .border(1.dp, P.moonSoft, RoundedCornerShape(22.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PauseGlyph(height = 22.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("TONIGHT", style = Type.label.copy(color = P.moon))
+            Spacer(Modifier.height(2.dp))
+            Text(focus, style = Type.h2, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (note.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(note, style = Type.small.copy(color = P.text.copy(alpha = 0.8f)), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 /** A chip that toggles, for tags and days. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {

@@ -147,6 +147,28 @@ class Store(context: Context) {
         get() = prefs.getLong("testNudgeAt", 0)
         set(v) = edit { putLong("testNudgeAt", v) }
 
+    // --- Front of mind ---------------------------------------------------------
+
+    /** Swap the lock and home screen wallpaper for your focus while a night is on. */
+    var wallpaperOn: Boolean
+        get() = prefs.getBoolean("wallpaperOn", false)
+        set(v) = edit { putBoolean("wallpaperOn", v) }
+
+    /** The night wallpaper is currently set and needs putting back. Survives a crash or reboot. */
+    var wallpaperApplied: Boolean
+        get() = prefs.getBoolean("wallpaperApplied", false)
+        set(v) = edit { putBoolean("wallpaperApplied", v) }
+
+    /** A banner with your focus over the top of the home screen during a night. On by default. */
+    var homeBanner: Boolean
+        get() = prefs.getBoolean("homeBanner", true)
+        set(v) = edit { putBoolean("homeBanner", v) }
+
+    /** Strict mode: a full-screen card with your focus when you unlock the phone. */
+    var unlockCard: Boolean
+        get() = prefs.getBoolean("unlockCard", false)
+        set(v) = edit { putBoolean("unlockCard", v) }
+
     // --- Night -------------------------------------------------------------
 
     var session: Session?

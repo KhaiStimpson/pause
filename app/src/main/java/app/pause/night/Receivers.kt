@@ -8,6 +8,14 @@ import android.location.LocationManager
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Notifs.createChannels(ctx)
+        // Starting or ending a night swaps the wallpaper on a background thread; keep the process
+        // alive until that's done.
+        val pending = goAsync()
+        handle(ctx, intent)
+        NightWallpaper.afterQueued { pending.finish() }
+    }
+
+    private fun handle(ctx: Context, intent: Intent) {
         when (intent.action) {
             Night.ACTION_NUDGE -> Night.onNudge(ctx)
             Night.ACTION_WARN -> Night.onWarn(ctx)
@@ -42,6 +50,8 @@ class AlarmReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Notifs.createChannels(ctx)
+        val pending = goAsync()
         Night.restore(ctx)
+        NightWallpaper.afterQueued { pending.finish() }
     }
 }

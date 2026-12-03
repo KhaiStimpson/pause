@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Optional: on-time check-ins and night end. Pause falls back to inexact alarms without it. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Android 16 Live Updates: the night pinned to the top of the lock screen and the status bar. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Optional: Night wallpaper. Granted at install, no prompt. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Optional: Places. Arriving at a saved place inside the evening window asks "Out tonight?".
          Proximity alerts run on the phone; no location history is kept. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -18,6 +22,11 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- The home banner shows when your home screen app is in front. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 

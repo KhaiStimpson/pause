@@ -11,12 +11,17 @@ object Timing {
     const val MORNING_HOUR = 10
     const val KEEP_HISTORY = 30L * 24 * 60 * MINUTE
     const val UNDO = 10_000L
+    /** Strict mode: the unlock card shows when the screen has been off at least this long. */
+    const val UNLOCK_CARD_GAP = 5 * MINUTE
+    /** The unlock card can't be dismissed until it has been up this long, so it gets read. */
+    const val UNLOCK_CARD_HOLD = 1_500L
 }
 
-enum class Focus(val label: String) {
-    SLOW_DOWN("Slow down"),
-    LISTEN_MORE("Listen more"),
-    TOMORROW("Leave it till tomorrow"),
+/** [chip] is the few characters that fit in the status bar chip of a Live Update. */
+enum class Focus(val label: String, val chip: String) {
+    SLOW_DOWN("Slow down", "Slow"),
+    LISTEN_MORE("Listen more", "Listen"),
+    TOMORROW("Leave it till tomorrow", "Wait"),
 }
 
 /** Optional situational tags picked before a night. Each adds a few lines to the pool. */

@@ -45,4 +45,22 @@ object PromptPolicy {
         if (graceUntil != null && now < graceUntil) return false
         return true
     }
+
+    /**
+     * Strict mode: show your focus full screen on unlock. Once on the first unlock of a night,
+     * then whenever the screen has been off for [Timing.UNLOCK_CARD_GAP]. [screenOffAt] is 0 when
+     * Pause didn't see the screen go off, which counts as a long gap.
+     */
+    fun shouldShowUnlockCard(
+        enabled: Boolean,
+        nightOn: Boolean,
+        shownThisNight: Boolean,
+        screenOffAt: Long,
+        now: Long,
+        overlayShowing: Boolean,
+    ): Boolean {
+        if (!enabled || !nightOn || overlayShowing) return false
+        if (!shownThisNight) return true
+        return screenOffAt == 0L || now - screenOffAt >= Timing.UNLOCK_CARD_GAP
+    }
 }

@@ -14,6 +14,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +74,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import app.pause.night.Lines
 import app.pause.night.Night
+import app.pause.night.NightWallpaper
 import app.pause.night.Notifs
 import app.pause.night.R
 import app.pause.night.Session
@@ -76,6 +82,7 @@ import app.pause.night.Store
 import app.pause.night.Summary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -141,6 +148,7 @@ data class Readiness(
     val hasPlaces: Boolean,
     val backgroundLocation: Boolean,
     val window: Boolean,
+    val liveUpdates: Boolean,
 ) {
     val ok get() = notifications && (!wantsPrompts || prompts)
 }
@@ -153,12 +161,14 @@ fun readiness(ctx: Context): Readiness {
         notifications = nm.areNotificationsEnabled(),
         battery = pm.isIgnoringBatteryOptimizations(ctx.packageName),
         prompts = GuardService.isEnabled(ctx),
-        wantsPrompts = store.rules.isNotEmpty(),
+        // The home banner and unlock card run on the same accessibility service as app prompts.
+        wantsPrompts = store.rules.isNotEmpty() || store.homeBanner || store.unlockCard,
         testAt = store.testNudgeAt,
         exact = Night.exactAllowed(ctx),
         hasPlaces = store.places.isNotEmpty(),
         backgroundLocation = Geo.hasBackground(ctx),
         window = store.window.enabled,
+        liveUpdates = Notifs.liveUpdatesAllowed(ctx),
     )
 }
 
@@ -469,9 +479,23 @@ fun ReadyScreen(
             when {
                 !r.wantsPrompts -> "No apps chosen"
                 r.prompts -> "Accessibility service on"
+                Store(ctx).rules.isEmpty() -> "Turn on for the home screen banner"
                 else -> "Turn on so Pause can ask before your apps"
             },
             if (r.wantsPrompts && !r.prompts) "Turn on" else null, onTurnOnPrompts)
+        if (Build.VERSION.SDK_INT >= 36) {
+            CheckRow(r.liveUpdates, "Live update",
+                if (r.liveUpdates) "Your focus stays pinned on the lock screen and status bar"
+                else "Turn on so your focus stays pinned at the top of the lock screen",
+                if (r.liveUpdates) null else "Turn on",
+                onAction = {
+                    runCatching {
+                        ctx.startActivity(Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS")
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                    }
+                },
+            )
+        }
         CheckRow(r.exact, "On-time check-ins",
             if (r.exact) "Check-ins and the end of the night arrive on time" else "Optional. Without it, check-ins can be a few minutes late",
             if (r.exact) null else "Allow",
@@ -546,7 +570,7 @@ fun DisclosureScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
         Text("Let Pause ask before your apps open", style = Type.h2)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Pause uses Android’s accessibility service to notice when an app you chose opens during a night. That’s how it can show the prompt before you use it. If you set an evening window, it also notices inside that window, so it can ask “Out tonight?” on nights you didn’t plan.",
+            "Pause uses Android’s accessibility service to notice when an app you chose opens during a night. That’s how it can show the prompt before you use it. If you set an evening window, it also notices inside that window, so it can ask “Out tonight?” on nights you didn’t plan. During a night it also shows your focus over your home screen, and with the unlock card on, when you unlock the phone.",
             style = Type.bodyDim,
         )
         Spacer(Modifier.height(18.dp))
@@ -557,6 +581,8 @@ fun DisclosureScreen(onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 Bullet("The name of the app that’s open")
                 Bullet("Only while a night is on, or inside your evening window")
                 Bullet("The phrase you type into Pause’s prompt, kept on the phone for the morning")
+                Bullet("When your home screen is in front, for the banner")
+                Bullet("When the screen turns off and when you unlock, for the unlock card")
                 Spacer(Modifier.height(10.dp))
                 Text("What Pause never sees", style = Type.item)
                 Spacer(Modifier.height(6.dp))
@@ -873,7 +899,7 @@ private fun TimelineRow(e: app.pause.night.Event) {
 // ---------------------------------------------------------------------------
 
 @Composable
-fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit, onUnplanned: () -> Unit, onLines: () -> Unit) {
+fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit, onUnplanned: () -> Unit, onLines: () -> Unit, onTurnOnPrompts: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { Store(ctx) }
     var name by remember { mutableStateOf(store.contactName) }
@@ -884,6 +910,8 @@ fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit, onUnpl
 
     Page(top = { TopBar("Settings", onBack) }) {
         Spacer(Modifier.height(6.dp))
+        FrontOfMind(version, onTurnOnPrompts)
+        Spacer(Modifier.height(28.dp))
         Text("Getting home", style = Type.h2)
         Spacer(Modifier.height(6.dp))
         Text("Used by the Get home button during a night.", style = Type.small)
@@ -944,6 +972,136 @@ fun SettingsScreen(version: Int, onBack: () -> Unit, onReady: () -> Unit, onUnpl
                 }
             },
             confirmButton = { TextButton(onClick = { picking = false }) { Text("Cancel", style = Type.button.copy(color = P.dim)) } },
+        )
+    }
+}
+
+/**
+ * The places your focus shows up during a night without you looking for it: the night wallpaper
+ * and, in strict mode, the unlock card. The Live Update is always on and lives in the ready check.
+ */
+@Composable
+private fun FrontOfMind(version: Int, onTurnOnPrompts: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { Store(ctx) }
+    val wallpaperOn = remember(version) { store.wallpaperOn }
+    val unlockCard = remember(version) { store.unlockCard }
+    val homeBanner = remember(version) { store.homeBanner }
+    val promptsOn = remember(version) { GuardService.isEnabled(ctx) }
+    var photos by remember { mutableIntStateOf(0) }
+    val hasUsual = remember(version, photos) { NightWallpaper.hasUsual(ctx) }
+    var askUsual by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun turnOnWallpaper() {
+        store.wallpaperOn = true
+        NightWallpaper.sync(ctx, force = true)
+    }
+
+    // The first time, ask which wallpaper to put back.
+    fun setWallpaper(on: Boolean) {
+        when {
+            !on -> { store.wallpaperOn = false; NightWallpaper.sync(ctx) }
+            hasUsual -> turnOnWallpaper()
+            else -> askUsual = true
+        }
+    }
+
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { NightWallpaper.importUsual(ctx, uri) }
+            photos++
+            if (ok) turnOnWallpaper()
+        }
+    }
+
+    Text("On your phone tonight", style = Type.h2)
+    Spacer(Modifier.height(6.dp))
+    Text("Only while a night is on. Your focus also stays pinned to the top of the lock screen.", style = Type.small)
+    Spacer(Modifier.height(14.dp))
+    Divider()
+    ListRow(
+        "Night wallpaper",
+        "Your focus and note on the lock screen and home screen",
+        onClick = { setWallpaper(!wallpaperOn) },
+        trailing = { PSwitch(wallpaperOn) { setWallpaper(it) } },
+    )
+    if (wallpaperOn) {
+        ListRow(
+            "Put back afterwards",
+            if (hasUsual) "Your photo" else "The system default wallpaper",
+            onClick = { askUsual = true },
+            trailing = { Icon(painterResource(R.drawable.ic_chev), null, tint = P.dim, modifier = Modifier.size(20.dp)) },
+        )
+        val preview by produceState<ImageBitmap?>(null, version, photos) {
+            value = withContext(Dispatchers.Default) {
+                runCatching { NightWallpaper.render(ctx, store.focus, store.note, width = 360).asImageBitmap() }.getOrNull()
+            }
+        }
+        preview?.let {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(it, "Night wallpaper preview", Modifier.width(110.dp).clip(RoundedCornerShape(14.dp)))
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    "Your phone’s colours follow the wallpaper, so they’ll go dark for the night and come back after.",
+                    style = Type.small, modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+    fun setHomeBanner(on: Boolean) {
+        store.homeBanner = on
+        GuardService.instance?.refreshHome()
+        if (on && !promptsOn) onTurnOnPrompts()
+    }
+    ListRow(
+        "Home screen banner",
+        if (homeBanner && !promptsOn) "Needs app prompts turned on. Tap to turn on."
+        else "Your focus across the top of your home screen. Taps go through to your widgets",
+        onClick = { if (homeBanner && !promptsOn) onTurnOnPrompts() else setHomeBanner(!homeBanner) },
+        trailing = { PSwitch(homeBanner) { setHomeBanner(it) } },
+    )
+    fun setUnlockCard(on: Boolean) {
+        store.unlockCard = on
+        if (on && !promptsOn) onTurnOnPrompts()
+    }
+    ListRow(
+        "Unlock card",
+        if (unlockCard && !promptsOn) "Needs app prompts turned on. Tap to turn on."
+        else "Strict. Your focus full screen when you unlock, after 5 minutes locked",
+        onClick = { if (unlockCard && !promptsOn) onTurnOnPrompts() else setUnlockCard(!unlockCard) },
+        trailing = { PSwitch(unlockCard) { setUnlockCard(it) } },
+    )
+    Divider()
+
+    if (askUsual) {
+        AlertDialog(
+            onDismissRequest = { askUsual = false },
+            containerColor = P.raised,
+            title = { Text("Your usual wallpaper", style = Type.item) },
+            text = {
+                Text(
+                    "Android doesn’t let apps read your wallpaper, so Pause can’t save it. Pick the photo you use and Pause puts it back when the night ends. It stays on this phone.",
+                    style = Type.small,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askUsual = false
+                    pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text("Pick photo", style = Type.button.copy(color = P.moon)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    askUsual = false
+                    NightWallpaper.forgetUsual(ctx)
+                    photos++
+                    turnOnWallpaper()
+                }) { Text("Use default", style = Type.button.copy(color = P.dim)) }
+            },
         )
     }
 }

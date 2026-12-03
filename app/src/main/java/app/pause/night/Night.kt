@@ -67,6 +67,8 @@ object Night {
         cancel(ctx, ACTION_MORNING)
         schedule(ctx, session)
         Notifs.ongoing(ctx, session)
+        NightWallpaper.sync(ctx, force = true)
+        GuardService.instance?.refreshHome()
         Surfaces.refresh(ctx)
         return session
     }
@@ -300,6 +302,7 @@ object Night {
         Notifs.cancel(ctx, Notifs.ID_WARN)
         Notifs.cancel(ctx, Notifs.ID_ONGOING)
         GuardService.instance?.dismissPrompt()
+        NightWallpaper.sync(ctx)
         setAlarm(ctx, ACTION_MORNING, morningAt)
         pruneHistory(store, now)
         Surfaces.refresh(ctx)
@@ -326,6 +329,8 @@ object Night {
             }
         }
         store.summary?.let { if (!it.seen && it.morningAt > now) setAlarm(ctx, ACTION_MORNING, it.morningAt) }
+        // Puts the usual wallpaper back if the night ended while Pause wasn't running.
+        NightWallpaper.sync(ctx)
         Geo.register(ctx)
         Surfaces.refresh(ctx)
     }

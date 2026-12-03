@@ -2,8 +2,11 @@ package app.pause.night
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
@@ -12,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -20,14 +24,19 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.pause.night.ui.AskSheet
+import app.pause.night.ui.HomeBanner
 import app.pause.night.ui.PauseTheme
 import app.pause.night.ui.PromptSheet
+import app.pause.night.ui.UnlockCard
 
 /**
  * Watches which app comes to the front during a night, and inside the evening window, and shows
  * the prompt over selected apps. Only the package name of the front window is used. Screen
  * content retrieval is off in accessibility_service.xml. What you type into the prompt is kept
  * on the phone for the morning timeline.
+ *
+ * During a night it also puts a banner with your focus over the home screen, and in strict mode
+ * shows your focus full screen when you unlock the phone.
  */
 class GuardService : AccessibilityService() {
 
@@ -44,7 +53,7 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    private enum class Kind { PROMPT, ASK }
+    private enum class Kind { PROMPT, ASK, CARD, BANNER }
 
     private var previousPkg: String? = null
     private var keyboards: Set<String> = emptySet()
@@ -54,16 +63,82 @@ class GuardService : AccessibilityService() {
     private var promptKind: Kind? = null
     private var promptOwner: OverlayOwner? = null
 
+    // Strict mode. 0 means Pause didn't see the screen go off.
+    private var screenOffAt = 0L
+    private var cardNight = 0L
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOffAt = System.currentTimeMillis()
+                    stopWatchingUnlock()
+                    // Keep the banner off the lock screen; it comes back on unlock.
+                    if (promptKind == Kind.BANNER) dismissPrompt()
+                }
+                Intent.ACTION_SCREEN_ON -> watchForUnlock()
+                Intent.ACTION_USER_PRESENT -> unlocked()
+            }
+        }
+    }
+
+    // Android 14+ holds USER_PRESENT back from background apps until they're next active, so it
+    // can't be relied on. After the screen turns on, check the lock screen until it's gone.
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var watchUntil = 0L
+    private var unlockHandled = true
+    private val checkUnlock = object : Runnable {
+        override fun run() {
+            val km = getSystemService(android.app.KeyguardManager::class.java)
+            when {
+                !km.isKeyguardLocked -> unlocked()
+                System.currentTimeMillis() < watchUntil -> handler.postDelayed(this, 250)
+            }
+        }
+    }
+
+    private fun watchForUnlock() {
+        unlockHandled = false
+        watchUntil = System.currentTimeMillis() + 2 * Timing.MINUTE
+        handler.removeCallbacks(checkUnlock)
+        handler.post(checkUnlock)
+    }
+
+    private fun stopWatchingUnlock() {
+        handler.removeCallbacks(checkUnlock)
+    }
+
+    /** Once per screen-on, whichever of the check or USER_PRESENT gets here first. */
+    private fun unlocked() {
+        stopWatchingUnlock()
+        if (unlockHandled) return
+        unlockHandled = true
+        onUnlock()
+        refreshHome()
+    }
+
     override fun onServiceConnected() {
         instance = this
         keyboards = getSystemService(InputMethodManager::class.java)
             .enabledInputMethodList.map { it.packageName }.toSet()
+        home = defaultHome()
+        ContextCompat.registerReceiver(
+            this, screen,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // After a reboot this can connect before BOOT_COMPLETED arrives, so restore from here too.
         Night.restore(this)
         Store.bump()
     }
 
     override fun onDestroy() {
+        stopWatchingUnlock()
+        runCatching { unregisterReceiver(screen) }
         dismissPrompt()
         instance = null
         Store(this).session?.let { Notifs.ongoing(this, it) }
@@ -76,6 +151,11 @@ class GuardService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
+        if (!PromptPolicy.isPassThrough(pkg, packageName, keyboards, promptView != null)) frontPkg = pkg
+        // The unlock card covers everything until it's dismissed; apps behind it don't count.
+        if (promptKind == Kind.CARD) return
+        // Opening Pause itself takes the banner down. Pause's own overlay windows don't.
+        if (promptKind == Kind.BANNER && pkg == packageName && event.className?.toString() == MainActivity::class.java.name) dismissPrompt()
         val showing = promptView != null
         if (PromptPolicy.isPassThrough(pkg, packageName, keyboards, showing)) return
 
@@ -113,6 +193,53 @@ class GuardService : AccessibilityService() {
             promptShowing = promptView != null,
         )
         if (prompt) showPrompt(store, session, rules.first { it.pkg == pkg })
+        else if (pkg == home()) showBanner(store, session)
+    }
+
+    // --- Home banner -----------------------------------------------------------
+
+    private var home: String? = null
+
+    /** The app in front, kept even while the unlock card is up, so the banner knows where it is. */
+    private var frontPkg: String? = null
+
+    private fun defaultHome(): String? = packageManager
+        .resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo?.packageName
+        // "android" is the chooser when no home app is set as default.
+        ?.takeIf { it != "android" }
+
+    private fun home(): String? = home ?: defaultHome().also { home = it }
+
+    /**
+     * Shows the banner if the home screen is in front, e.g. after a night starts from the shade
+     * or the setting is turned on, when no new window event will come.
+     */
+    fun refreshHome() {
+        val store = Store(this)
+        val s = store.session
+        if (s == null || !store.homeBanner) { if (promptKind == Kind.BANNER) dismissPrompt(); return }
+        if (frontPkg != null && frontPkg == home()) showBanner(store, s)
+    }
+
+    /** Your focus over the top of the home screen. Taps go straight through to what's under it. */
+    private fun showBanner(store: Store, s: Session) {
+        if (promptView != null || !store.homeBanner) return
+        val view = composeView { HomeBanner(focus = s.focus.label, note = s.note) }
+        val statusBar = resources.getIdentifier("status_bar_height", "dimen", "android")
+            .takeIf { it != 0 }?.let { resources.getDimensionPixelSize(it) } ?: 0
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP
+            y = statusBar
+        }
+        addOverlay(view, params, home(), null, Kind.BANNER)
     }
 
     private fun showPrompt(store: Store, session: Session, rule: AppRule) {
@@ -137,7 +264,7 @@ class GuardService : AccessibilityService() {
         ).apply {
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
-        if (!addOverlay(view, params, rule, Kind.PROMPT)) return
+        if (!addOverlay(view, params, rule.pkg, rule.label, Kind.PROMPT)) return
         Night.promptShown(this)
     }
 
@@ -165,7 +292,52 @@ class GuardService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.BOTTOM }
-        addOverlay(view, params, rule, Kind.ASK)
+        addOverlay(view, params, rule.pkg, rule.label, Kind.ASK)
+    }
+
+    private fun onUnlock() {
+        val store = Store(this)
+        val s = store.session
+        val now = System.currentTimeMillis()
+        val show = PromptPolicy.shouldShowUnlockCard(
+            enabled = store.unlockCard,
+            nightOn = s != null && now < s.endsAt,
+            shownThisNight = s != null && cardNight == s.id,
+            screenOffAt = screenOffAt,
+            now = now,
+            // The banner gives way to the card.
+            overlayShowing = promptView != null && promptKind != Kind.BANNER,
+        )
+        if (show && s != null) {
+            if (promptKind == Kind.BANNER) dismissPrompt()
+            showUnlockCard(s)
+        }
+    }
+
+    private fun showUnlockCard(s: Session) {
+        val view = composeView {
+            UnlockCard(
+                focus = s.focus.label,
+                note = s.note,
+                holdMillis = Timing.UNLOCK_CARD_HOLD,
+                onDone = { dismissPrompt(); refreshHome() },
+                onReset = {
+                    dismissPrompt()
+                    startActivity(Intent(this, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_RESET)
+                    })
+                },
+            )
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.OPAQUE,
+        )
+        if (addOverlay(view, params, null, null, Kind.CARD)) cardNight = s.id
     }
 
     private fun composeView(content: @androidx.compose.runtime.Composable () -> Unit): Pair<ComposeView, OverlayOwner> {
@@ -178,7 +350,7 @@ class GuardService : AccessibilityService() {
         return view to owner
     }
 
-    private fun addOverlay(v: Pair<ComposeView, OverlayOwner>, params: WindowManager.LayoutParams, rule: AppRule, kind: Kind): Boolean {
+    private fun addOverlay(v: Pair<ComposeView, OverlayOwner>, params: WindowManager.LayoutParams, pkg: String?, label: String?, kind: Kind): Boolean {
         val (view, owner) = v
         try {
             getSystemService(WindowManager::class.java).addView(view, params)
@@ -187,8 +359,8 @@ class GuardService : AccessibilityService() {
             return false
         }
         promptView = view
-        promptPkg = rule.pkg
-        promptLabel = rule.label
+        promptPkg = pkg
+        promptLabel = label
         promptKind = kind
         promptOwner = owner
         return true

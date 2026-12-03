@@ -224,7 +224,7 @@ private fun PauseApp(requested: MutableState<String?>) {
             Screen.Reset -> ResetScreen(::back, { goHome() }) { go(Screen.Settings) }
             Screen.Sleep -> SleepScreen(version, ::back)
             Screen.Morning -> MorningScreen(version) { root(Screen.Home) }
-            Screen.Settings -> SettingsScreen(version, ::back, { go(Screen.Ready(false)) }, { go(Screen.Unplanned) }, { go(Screen.Lines) })
+            Screen.Settings -> SettingsScreen(version, ::back, { go(Screen.Ready(false)) }, { go(Screen.Unplanned) }, { go(Screen.Lines) }) { go(Screen.Disclosure) }
             Screen.Lines -> LinesScreen(version, ::back)
             Screen.Unplanned -> UnplannedScreen(version, ::back) { go(Screen.Disclosure) }
         }

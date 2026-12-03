@@ -34,6 +34,23 @@ class PromptPolicyTest {
         assertTrue(prompt(previous = launcher))
     }
 
+    private fun card(enabled: Boolean = true, nightOn: Boolean = true, shown: Boolean = true, offAt: Long = now - Timing.UNLOCK_CARD_GAP, overlay: Boolean = false) =
+        PromptPolicy.shouldShowUnlockCard(enabled, nightOn, shown, offAt, now, overlay)
+
+    @Test fun unlockCardAfterScreenOffLongEnough() = assertTrue(card())
+
+    @Test fun noUnlockCardForAQuickLock() = assertFalse(card(offAt = now - Timing.UNLOCK_CARD_GAP + 1))
+
+    @Test fun firstUnlockOfTheNightAlwaysShowsCard() = assertTrue(card(shown = false, offAt = now - 1))
+
+    @Test fun unknownScreenOffCountsAsLong() = assertTrue(card(offAt = 0))
+
+    @Test fun noUnlockCardWhenOffOrNoNightOrPromptUp() {
+        assertFalse(card(enabled = false))
+        assertFalse(card(nightOn = false))
+        assertFalse(card(overlay = true))
+    }
+
     @Test fun shadeAndKeyboardDoNotCountAsLeaving() {
         assertTrue(PromptPolicy.isPassThrough("com.android.systemui", "app.pause.night", emptySet(), false))
         assertTrue(PromptPolicy.isPassThrough("com.google.android.inputmethod.latin", "app.pause.night", setOf("com.google.android.inputmethod.latin"), false))
